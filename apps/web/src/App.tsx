@@ -306,10 +306,10 @@ export default function App() {
             <InningsSummary summaries={summaries} />
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-              <div className="md:col-span-7">
+              <div className="md:col-span-6">
                 <BallFeed balls={balls} />
               </div>
-              <div className="md:col-span-5">
+              <div className="md:col-span-6">
                 <WagonWheel balls={balls} />
               </div>
             </div>
