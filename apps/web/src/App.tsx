@@ -381,6 +381,8 @@ export default function App() {
           <ScoreboardCard
             teamA={activeMatch.teams.a}
             teamB={activeMatch.teams.b}
+            teamAShort={activeMatch.teams.aShort}
+            teamBShort={activeMatch.teams.bShort}
             score={liveScore ?? activeMatch.score}
             recentBalls={balls}
           />

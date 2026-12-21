@@ -1,9 +1,12 @@
 import React from 'react';
 import type { BallEvent, ScoreSnapshot } from '../types';
+import { TeamFlag } from './TeamFlag';
 
 interface ScoreboardCardProps {
   teamA: string;
   teamB: string;
+  teamAShort?: string;
+  teamBShort?: string;
   score: ScoreSnapshot | null;
   recentBalls: BallEvent[];
 }
@@ -26,6 +29,8 @@ function ballLabel(b: BallEvent): string {
 export const ScoreboardCard: React.FC<ScoreboardCardProps> = ({
   teamA,
   teamB,
+  teamAShort,
+  teamBShort,
   score,
   recentBalls,
 }) => {
@@ -34,13 +39,17 @@ export const ScoreboardCard: React.FC<ScoreboardCardProps> = ({
   return (
     <div className="rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-pitch">
             <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
             LIVE
           </span>
-          <span className="text-sm font-bold text-charcoal">
-            {teamA} vs {teamB}
+          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-charcoal">
+            {teamAShort && <TeamFlag code={teamAShort} size="xs" />}
+            {teamA}
+            <span className="text-taupe font-normal">vs</span>
+            {teamBShort && <TeamFlag code={teamBShort} size="xs" />}
+            {teamB}
           </span>
           {score && (
             <span className="font-mono text-sm font-bold tabular-nums text-charcoal">
