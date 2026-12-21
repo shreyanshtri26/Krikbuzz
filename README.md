@@ -4,6 +4,8 @@ A real-time cricket match centre featuring a live scoreboard, ball-by-ball comme
 
 Design and architecture details (HLD, LLD, ER diagrams, ACID properties, fault tolerance, caching, scaling, and trade-offs) live in **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
 
+![Krikbuzz Live Home Page](./docs/screenshots/home.png)
+
 ---
 
 ## Live Deployments
