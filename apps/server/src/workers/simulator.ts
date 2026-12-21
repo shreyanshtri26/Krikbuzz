@@ -1,0 +1,326 @@
+import { config } from '../config.js';
+import { withTx } from '../infra/db/tx.js';
+import { publish } from '../infra/bus.js';
+import { cacheBallAfterCommit, getLastPublishedSeq, setScoreboardCache } from '../infra/cache.js';
+import { xadd, STREAM_BALLS } from '../infra/queue.js';
+import { createLeaderLock } from '../infra/lock.js';
+import { getBallsSince, formatBallWire, getMatchById } from '../infra/repos/balls.js';
+import { applyBall, initialScoreState, type ScoreSnapshot } from '../domain/scoreboard.js';
+import { overOf, ballInOverOf, type ExtraType } from '../domain/overs.js';
+
+const BATTERS = ['R. Sharma', 'V. Kohli', 'S. Gill', 'S. Yadav', 'H. Pandya', 'R. Jadeja', 'K.L. Rahul'];
+const BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
+const SHOT_ZONES = ['cover', 'extra-cover', 'mid-off', 'mid-on', 'mid-wicket', 'long-on', 'long-off', 'deep-square', 'fine-leg', 'third-man', 'point'];
+const DISMISSALS = ['c Inglis b', 'b', 'lbw b', 'c Maxwell b', 'c Head b'];
+
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function generateDelivery(score: ScoreSnapshot, innings: number, legalBallsBefore: number) {
+  const roll = Math.random();
+  let runsBat = 0;
+  let extras = 0;
+  let extraType: ExtraType = null;
+  let isWicket = false;
+  let dismissal: string | null = null;
+
+  const batter = BATTERS[(score.wickets + (legalBallsBefore % 2)) % BATTERS.length];
+  const bowler = BOWLERS[Math.floor(legalBallsBefore / 6) % BOWLERS.length];
+
+  if (roll < 0.06) {
+    isWicket = true;
+    dismissal = `${pickRandom(DISMISSALS)} ${bowler}`;
+  } else if (roll < 0.11) {
+    extraType = 'wd';
+    extras = 1;
+  } else if (roll < 0.14) {
+    extraType = 'nb';
+    extras = 1;
+    runsBat = Math.random() < 0.35 ? 4 : Math.random() < 0.5 ? 1 : 0;
+  } else if (roll < 0.34) {
+    runsBat = 0;
+  } else if (roll < 0.62) {
+    runsBat = 1;
+  } else if (roll < 0.74) {
+    runsBat = 2;
+  } else if (roll < 0.90) {
+    runsBat = 4;
+  } else {
+    runsBat = 6;
+  }
+
+  const isLegal = extraType !== 'wd' && extraType !== 'nb';
+  const overNo = overOf(legalBallsBefore);
+  const ballInOver = ballInOverOf(legalBallsBefore, isLegal);
+  const shotZone = extraType === 'wd' ? 'wide' : pickRandom(SHOT_ZONES);
+
+  return {
+    innings,
+    overNo,
+    ballInOver,
+    isLegal,
+    batter,
+    bowler,
+    runsBat,
+    extras,
+    extraType,
+    isWicket,
+    dismissal,
+    shotZone,
+  };
+}
+
+/**
+ * Commits a single simulated ball inside one ACID transaction:
+ *   FOR UPDATE lock on matches -> INSERT balls -> UPDATE matches score/next_seq -> lock/complete overs -> COMMIT
+ * Then publishes write-after-commit to Redis pub/sub, ZSET cache, and stream:balls.
+ */
+export async function simulateOneBall(matchId: string) {
+  const result = await withTx(async (client) => {
+    const matchRes = await client.query<{
+      id: string;
+      next_seq: number;
+      score_snapshot: ScoreSnapshot | null;
+      total_overs: number;
+      status: string;
+    }>(
+      `SELECT id, next_seq, score_snapshot, total_overs, status
+       FROM matches WHERE id = $1 FOR UPDATE`,
+      [matchId],
+    );
+
+    const match = matchRes.rows[0];
+    if (!match) return null;
+
+    const currentScore =
+      match.score_snapshot && typeof match.score_snapshot.runs === 'number'
+        ? match.score_snapshot
+        : initialScoreState(1);
+
+    const maxLegalBalls = match.total_overs * 6;
+    let innings = currentScore.innings || 1;
+    let workingScore = currentScore;
+
+    // Reset to next innings or restart demo cleanly when innings completes
+    if (workingScore.legalBalls >= maxLegalBalls || workingScore.wickets >= 10) {
+      if (innings === 1) {
+        innings = 2;
+        workingScore = initialScoreState(2);
+      } else {
+        // Match complete; stop adding balls
+        await client.query(`UPDATE matches SET status = 'completed' WHERE id = $1`, [matchId]);
+        return null;
+      }
+    }
+
+    const delivery = generateDelivery(workingScore, innings, workingScore.legalBalls);
+    const nextScore = applyBall(workingScore, {
+      innings: delivery.innings,
+      runsBat: delivery.runsBat,
+      extras: delivery.extras,
+      isLegal: delivery.isLegal,
+      isWicket: delivery.isWicket,
+    });
+
+    const seq = match.next_seq;
+    const insertRes = await client.query(
+      `INSERT INTO balls (
+         match_id, seq, innings, over_no, ball_in_over, is_legal,
+         batter, bowler, runs_bat, extras, extra_type, is_wicket, dismissal, shot_zone
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       RETURNING id, match_id, seq, innings, over_no, ball_in_over, is_legal,
+                 batter, bowler, runs_bat, extras, extra_type, is_wicket, dismissal, shot_zone, created_at`,
+      [
+        matchId,
+        seq,
+        delivery.innings,
+        delivery.overNo,
+        delivery.ballInOver,
+        delivery.isLegal,
+        delivery.batter,
+        delivery.bowler,
+        delivery.runsBat,
+        delivery.extras,
+        delivery.extraType,
+        delivery.isWicket,
+        delivery.dismissal,
+        delivery.shotZone,
+      ],
+    );
+
+    const ballRow = insertRes.rows[0];
+    const isInningsEnd = nextScore.legalBalls >= maxLegalBalls || nextScore.wickets >= 10;
+
+    await client.query(
+      `UPDATE matches
+       SET next_seq = $1, score_snapshot = $2, status = $3
+       WHERE id = $4`,
+      [seq + 1, JSON.stringify(nextScore), isInningsEnd && innings === 2 ? 'completed' : 'live', matchId],
+    );
+
+    let overTransition: { over: number; status: 'open' | 'locked' | 'completed' } | null = null;
+
+    if (delivery.isLegal) {
+      // First legal ball locks the over; 6th legal ball completes it and opens the next over
+      if (delivery.ballInOver === 1) {
+        await client.query(
+          `INSERT INTO overs (match_id, innings, over_no, status)
+           VALUES ($1, $2, $3, 'locked')
+           ON CONFLICT (match_id, innings, over_no) DO UPDATE SET status = 'locked'`,
+          [matchId, delivery.innings, delivery.overNo],
+        );
+        overTransition = { over: delivery.overNo, status: 'locked' };
+      } else if (delivery.ballInOver === 6 || isInningsEnd) {
+        await client.query(
+          `INSERT INTO overs (match_id, innings, over_no, status)
+           VALUES ($1, $2, $3, 'completed')
+           ON CONFLICT (match_id, innings, over_no) DO UPDATE SET status = 'completed'`,
+          [matchId, delivery.innings, delivery.overNo],
+        );
+        if (!isInningsEnd) {
+          await client.query(
+            `INSERT INTO overs (match_id, innings, over_no, status)
+             VALUES ($1, $2, $3, 'open')
+             ON CONFLICT (match_id, innings, over_no) DO NOTHING`,
+            [matchId, delivery.innings, delivery.overNo + 1],
+          );
+        }
+        overTransition = { over: delivery.overNo, status: 'completed' };
+      }
+    }
+
+    return {
+      ballRow,
+      score: nextScore,
+      overTransition,
+      isOverComplete: delivery.isLegal && (delivery.ballInOver === 6 || isInningsEnd),
+      isInningsEnd,
+    };
+  });
+
+  if (!result) return null;
+
+  const wire = formatBallWire(result.ballRow, result.score);
+
+  // Write-after-commit: cache, pub/sub, and stream
+  await Promise.all([
+    cacheBallAfterCommit(matchId, wire),
+    setScoreboardCache(matchId, result.score),
+    publish(`match:${matchId}`, wire),
+    xadd(STREAM_BALLS, {
+      matchId,
+      seq: wire.seq,
+      innings: wire.innings,
+      over: wire.over,
+      ball: wire.ball,
+      runs: wire.runs,
+      extras: wire.extras,
+      extraType: wire.extraType,
+      isLegal: wire.isLegal,
+      wicket: wire.wicket,
+      dismissal: wire.dismissal,
+      shotZone: wire.shotZone,
+      batter: wire.batter,
+      bowler: wire.bowler,
+      score: result.score,
+      isOverComplete: result.isOverComplete,
+      isInningsEnd: result.isInningsEnd,
+    }),
+  ]);
+
+  if (result.overTransition) {
+    await publish(`match:${matchId}`, {
+      type: 'over',
+      matchId,
+      innings: wire.innings,
+      over: result.overTransition.over,
+      status: result.overTransition.status,
+    });
+  }
+
+  return wire;
+}
+
+/**
+ * Startup reconciler: republishes any balls committed in Postgres after `redis:last_published:{match}`.
+ */
+export async function reconcileMissedPublishes(matchId: string): Promise<void> {
+  try {
+    const lastPub = await getLastPublishedSeq(matchId);
+    const match = await getMatchById(matchId);
+    if (!match || lastPub <= 0) return;
+    const missed = await getBallsSince(matchId, lastPub, 100);
+    for (const row of missed) {
+      const wire = formatBallWire(row, match.score_snapshot);
+      await cacheBallAfterCommit(matchId, wire);
+      await publish(`match:${matchId}`, wire);
+    }
+    if (missed.length > 0) {
+      console.log(`[simulator] reconciled ${missed.length} unpublished ball(s) for ${matchId}`);
+    }
+  } catch (err) {
+    console.warn('[simulator] reconciler warning:', (err as Error).message);
+  }
+}
+
+export function startSimulatorWorker(): () => Promise<void> {
+  const lock = createLeaderLock(`lock:simulator:${config.demoMatchId}`, 10_000);
+  let stopped = false;
+  let isLeader = false;
+  let simTimer: NodeJS.Timeout | null = null;
+
+  const renewTimer = setInterval(async () => {
+    if (stopped) return;
+    if (isLeader) {
+      isLeader = await lock.renew();
+    } else {
+      isLeader = await lock.acquire();
+      if (isLeader) {
+        console.log('[simulator] acquired leader lock');
+        await reconcileMissedPublishes(config.demoMatchId);
+      }
+    }
+  }, 4_000);
+  renewTimer.unref();
+
+  const init = async () => {
+    isLeader = await lock.acquire();
+    if (isLeader) {
+      console.log('[simulator] starting as leader');
+      await reconcileMissedPublishes(config.demoMatchId);
+    } else {
+      console.log('[simulator] standing by (another leader holds lock)');
+    }
+
+    if (!config.simulatorEnabled) return;
+
+    const tick = async () => {
+      if (stopped) return;
+      if (isLeader) {
+        try {
+          await simulateOneBall(config.demoMatchId);
+        } catch (err) {
+          console.warn('[simulator] tick failed (retrying):', (err as Error).message);
+        }
+      }
+      if (!stopped) {
+        simTimer = setTimeout(tick, config.simulatorIntervalMs);
+        simTimer.unref();
+      }
+    };
+
+    simTimer = setTimeout(tick, 1500);
+    simTimer.unref();
+  };
+
+  void init();
+
+  return async () => {
+    stopped = true;
+    clearInterval(renewTimer);
+    if (simTimer) clearTimeout(simTimer);
+    if (isLeader) await lock.release();
+  };
+}
