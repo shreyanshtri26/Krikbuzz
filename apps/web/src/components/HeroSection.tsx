@@ -1,0 +1,201 @@
+import React from 'react';
+import { Radio, Sparkles, ArrowDownRight } from 'lucide-react';
+import type { MatchFormat, MatchSummary, ScoreSnapshot } from '../types';
+import type { ConnectionState } from '../hooks/useMatchSocket';
+import { WinProbabilityBar } from './WinProbabilityBar';
+
+interface HeroSectionProps {
+  match: MatchSummary | null;
+  liveScore: ScoreSnapshot | null;
+  connection: ConnectionState;
+  formatFilter: MatchFormat;
+  onFormatChange: (fmt: MatchFormat) => void;
+  onJumpToScorecard: () => void;
+  onOpenAsk: () => void;
+}
+
+const FORMATS: MatchFormat[] = ['ALL', 'TEST', 'ODI', 'T20'];
+
+export const HeroSection: React.FC<HeroSectionProps> = ({
+  match,
+  liveScore,
+  connection,
+  formatFilter,
+  onFormatChange,
+  onJumpToScorecard,
+  onOpenAsk,
+}) => {
+  const score = liveScore ?? match?.score;
+  const runRate = score?.runRate ?? 0;
+  // Simple heuristic win probability strictly rendered with Pitch Green (#2E6F40)
+  const teamAProb = Math.min(82, Math.max(24, Math.round(52 + (runRate - 7.5) * 4.5 - (score?.wickets ?? 0) * 3)));
+
+  return (
+    <section className="hero-backdrop border-b border-sandstone relative overflow-hidden">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          {/* Left airiness zone: Headlines, format filters, and primary CTA */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-terracotta/10 text-terracotta border border-terracotta/25">
+                {match?.format ?? 'T20'} MATCH CENTRE
+              </span>
+              {connection === 'live' ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-pitch/10 text-pitch border border-pitch/25">
+                  <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
+                  LIVE STREAM
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sand text-taupe border border-sandstone">
+                  <Radio className="w-3 h-3" />
+                  {connection}
+                </span>
+              )}
+            </div>
+
+            <div>
+              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-charcoal leading-[1.08]">
+                {match ? (
+                  <>
+                    {match.teams.a} <span className="text-terracotta">vs</span> {match.teams.b}
+                  </>
+                ) : (
+                  'Live Cricket, Every Ball.'
+                )}
+              </h1>
+              <p className="mt-2.5 text-sm sm:text-base text-taupe max-w-xl">
+                {match
+                  ? `${match.series} · ${match.venue}`
+                  : 'Real-time ball-by-ball scoreboard, over predictions, fan chat, and grounded match intelligence.'}
+              </p>
+            </div>
+
+            {/* Quick Format Filters */}
+            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Match format filters">
+              {FORMATS.map((fmt) => {
+                const active = formatFilter === fmt;
+                return (
+                  <button
+                    key={fmt}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onFormatChange(fmt)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide transition-colors border focus:outline-none focus:ring-2 focus:ring-terracotta ${
+                      active
+                        ? 'bg-terracotta text-white border-terracotta'
+                        : 'bg-sand/90 text-charcoal border-sandstone hover:border-terracotta/60'
+                    }`}
+                  >
+                    {fmt}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Primary CTA Buttons */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onJumpToScorecard}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-terracotta hover:bg-burnt-orange text-white text-sm font-bold shadow-card transition-colors focus:outline-none focus:ring-2 focus:ring-burnt-orange focus:ring-offset-2 focus:ring-offset-parchment"
+              >
+                Full Scorecard
+                <ArrowDownRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAsk}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-sand hover:bg-sand-alt text-charcoal border border-sandstone text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-terracotta"
+              >
+                <Sparkles className="w-4 h-4 text-terracotta" />
+                Ask the Match
+              </button>
+            </div>
+          </div>
+
+          {/* Right featured live match card layered cleanly over the sunlit parchment backdrop */}
+          <div className="lg:col-span-5">
+            {match && score ? (
+              <div
+                className="rounded-2xl bg-sand/95 backdrop-blur-sm border border-sandstone p-5 sm:p-6 shadow-elevated"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                <div className="flex items-center justify-between border-b border-sandstone pb-3 mb-4">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-taupe">
+                    Featured Match · Innings {score.innings}
+                  </span>
+                  {match.status === 'live' && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-pitch">
+                      <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
+                      LIVE
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-baseline justify-between gap-4">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-terracotta">
+                      Batting Now
+                    </div>
+                    <div className="font-display text-2xl font-bold text-charcoal mt-0.5">
+                      {match.teams.a}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-4xl sm:text-5xl font-bold tabular-nums text-charcoal leading-none">
+                      {score.runs}
+                      <span className="text-terracotta">/</span>
+                      {score.wickets}
+                    </div>
+                    <div className="text-xs font-mono text-taupe mt-1.5 tabular-nums">
+                      ({score.overs} ov · {match.totalOvers} ov)
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-sandstone">
+                  <div className="rounded-lg bg-parchment border border-sandstone p-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
+                      Run Rate
+                    </div>
+                    <div className="font-mono text-base font-bold tabular-nums text-charcoal">
+                      {score.runRate.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-parchment border border-sandstone p-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
+                      Projected
+                    </div>
+                    <div className="font-mono text-base font-bold tabular-nums text-charcoal">
+                      {Math.round(score.runRate * match.totalOvers)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-parchment border border-sandstone p-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
+                      Opposition
+                    </div>
+                    <div className="font-mono text-base font-bold text-charcoal">
+                      {match.teams.bShort}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <WinProbabilityBar
+                    teamAShort={match.teams.aShort}
+                    teamBShort={match.teams.bShort}
+                    teamAPercent={teamAProb}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-sand/90 border border-sandstone p-6 shadow-card animate-pulse h-64" />
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
