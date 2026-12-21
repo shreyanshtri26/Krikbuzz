@@ -1,0 +1,62 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #F7F3EB;
+  --bg-surface: #EBE3D5;
+  --bg-row-alt: #EFE9DD;
+  --border-subtle: #D6CBB9;
+  --accent-primary: #E05A2B;
+  --accent-hover: #C2481D;
+  --accent-pitch: #2E6F40;
+  --text-primary: #1C1E21;
+  --text-muted: #6B635B;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* Crisp custom scrollbars matching the Warm Sand & Sandstone theme */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbar for horizontal live match ticker on mobile while preserving scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.hero-backdrop {
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(95deg, rgba(247, 243, 235, 0.96) 0%, rgba(247, 243, 235, 0.86) 44%, rgba(247, 243, 235, 0.25) 100%),
+    linear-gradient(180deg, rgba(247, 243, 235, 0.2) 0%, rgba(247, 243, 235, 0) 68%, rgba(247, 243, 235, 1) 100%),
+    url('/images/hero-stadium.jpg');
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
+}
