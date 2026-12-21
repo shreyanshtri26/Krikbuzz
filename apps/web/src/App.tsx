@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { LogOut, Play, User as UserIcon, Bell, BellRing } from 'lucide-react';
+import { LogOut, Play, User as UserIcon, Bell, BellRing, Box, TrendingUp, Sparkles } from 'lucide-react';
 import type {
   ChatMessage,
   InningsSummaryData,
@@ -30,6 +30,9 @@ import { WagonWheel } from './components/WagonWheel';
 import { FixturesGrid } from './components/FixturesGrid';
 import { KrikbuzzLogo } from './components/KrikbuzzLogo';
 import { MatchCharts } from './components/MatchCharts';
+import { BroadcastBanner } from './components/BroadcastBanner';
+import { SectionNavTabs } from './components/SectionNavTabs';
+import { MilestoneToast } from './components/MilestoneToast';
 
 export default function App() {
   const { token, user, saveSession, logout, isAuthenticated } = useAuth();
@@ -59,6 +62,7 @@ export default function App() {
   const [simNotice, setSimNotice] = useState<string | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [activeSection, setActiveSection] = useState('overview');
 
   const activeMatchIdRef = useRef(activeMatchId);
   activeMatchIdRef.current = activeMatchId;
@@ -266,6 +270,48 @@ export default function App() {
     }
   };
 
+  const jumpToSection = useCallback((id: string) => {
+    setActiveSection(id);
+    if (id === 'overview') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (id === 'ask-match') {
+        el.classList.add('ring-2', 'ring-terracotta');
+        setTimeout(() => {
+          el.classList.remove('ring-2', 'ring-terracotta');
+          document.getElementById('ask-match-input')?.focus({ preventScroll: true });
+        }, 600);
+      }
+    }
+  }, []);
+
+  // Keyboard shortcuts: Left/Right cycles matches, W jumps to Wagon Wheel, A jumps to KrikStat AI
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || authModalOpen) return;
+      const list = filteredMatches.length > 0 ? filteredMatches : matches;
+      if (e.key === 'ArrowRight' && list.length > 1) {
+        const idx = list.findIndex((m) => m.id === activeMatchId);
+        setActiveMatchId(list[(idx + 1) % list.length].id);
+      } else if (e.key === 'ArrowLeft' && list.length > 1) {
+        const idx = list.findIndex((m) => m.id === activeMatchId);
+        setActiveMatchId(list[(idx - 1 + list.length) % list.length].id);
+      } else if (e.key.toLowerCase() === 'w') {
+        jumpToSection('wagon-wheel');
+      } else if (e.key.toLowerCase() === 'a') {
+        jumpToSection('ask-match');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filteredMatches, matches, activeMatchId, authModalOpen, jumpToSection]);
+
   return (
     <div className="min-h-screen bg-parchment text-charcoal flex flex-col">
       {/* Header Navigation Bar */}
@@ -360,24 +406,70 @@ export default function App() {
         connection={connection}
         formatFilter={formatFilter}
         onFormatChange={setFormatFilter}
-        onJumpToScorecard={() =>
-          document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        }
-        onOpenAsk={() => {
-          const el = document.getElementById('ask-match');
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            el.classList.add('ring-2', 'ring-terracotta');
-            setTimeout(() => {
-              el.classList.remove('ring-2', 'ring-terracotta');
-              document.getElementById('ask-match-input')?.focus({ preventScroll: true });
-            }, 600);
-          }
-        }}
+        onJumpToScorecard={() => jumpToSection('scorecard')}
+        onOpenAsk={() => jumpToSection('ask-match')}
       />
 
+      {/* Sticky Section Underline Navigation */}
+      <SectionNavTabs activeSection={activeSection} onSelect={jumpToSection} />
+
       {/* Main Match Centre Dashboard Grid */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main id="overview" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {activeMatch && (
+          <BroadcastBanner
+            match={activeMatch}
+            score={liveScore ?? activeMatch.score}
+            batting={scorecard?.batting ?? []}
+            bowling={scorecard?.bowling ?? []}
+            recentBalls={balls}
+            pushSubscribed={pushSubscribed}
+            onEnablePush={() => void handleEnablePush()}
+          />
+        )}
+
+        {/* Compact 3-card quick-jump strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Quick feature jumps">
+          <button
+            type="button"
+            onClick={() => jumpToSection('wagon-wheel')}
+            className="text-left rounded-xl bg-sand border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-colors group"
+          >
+            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-terracotta group-hover:text-white transition-colors flex-shrink-0">
+              <Box className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-charcoal">3D Delivery Replay</div>
+              <div className="text-[11px] text-taupe truncate">Orbit pitch arcs & camera views (W)</div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpToSection('graphs')}
+            className="text-left rounded-xl bg-sand border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-colors group"
+          >
+            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-terracotta group-hover:text-white transition-colors flex-shrink-0">
+              <TrendingUp className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-charcoal">Match Momentum Graphs</div>
+              <div className="text-[11px] text-taupe truncate">Dual-innings worm & Test combo bars</div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpToSection('ask-match')}
+            className="text-left rounded-xl bg-sand border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-colors group"
+          >
+            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-terracotta group-hover:text-white transition-colors flex-shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-charcoal">KrikStat AI</div>
+              <div className="text-[11px] text-taupe truncate">Grounded SQL Q&A & voice input (A)</div>
+            </div>
+          </button>
+        </div>
+
         {activeMatch && (
           <ScoreboardCard
             teamA={activeMatch.teams.a}
@@ -469,6 +561,8 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
         onSuccess={saveSession}
       />
+
+      <MilestoneToast latestBall={balls.length > 0 ? balls[balls.length - 1] : null} />
     </div>
   );
 }

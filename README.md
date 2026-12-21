@@ -6,6 +6,12 @@ Design and architecture details (HLD, LLD, ER diagrams, ACID properties, fault t
 
 ![Krikbuzz Live Home Page](./docs/screenshots/home.png)
 
+### Match Centre v2 Highlights
+- **3D Delivery Replay (Wagon Wheel):** Lazy-loaded Three.js daylight stadium with mowed turf stripes, 22-yard pitch strip, animated stumps/bails on wickets, perimeter boards, drag-to-orbit camera presets (`Side`, `Bowler`, `Overhead`), broadcast chyron, selectable Last 6 strip, and explicit `Illustrative Path` labeling. Gracefully falls back to 2D Map if WebGL is unavailable.
+- **Format-Aware Match Graphs:** T20 and ODI matches render dual-innings cumulative **Worm** line charts (with an optional **Manhattan** per-over bar toggle). Test matches render a distinct **Combo Bar + Line** chart pairing per-over runs bars with a Pitch Green cumulative run-rate line and a translucent `TEA BREAK` band.
+- **Broadcast Layout & Flags:** Crisp inline SVG `TeamFlag` emblems for all 10 teams, 3-column `BroadcastBanner`, sticky `SectionNavTabs`, `MilestoneToast` alerts (respecting `prefers-reduced-motion`), keyboard shortcuts (`Left`/`Right` match switch, `W` Wagon Wheel, `A` KrikStat AI), and **Fan Zone** chat with quick reaction chips.
+- **100k-Fan Scale Safeguards:** Single-flight coalesced WebSocket replay with L1 TTL cache, chunked 1,000-socket room broadcasts, per-user `Ask` quota (`10 / 60s`) with `(matchId, seq, normalizedQuestion)` caching, room-level chat flood cap (`30 msgs / 2s`), SHA-256 moderation verdict caching, opt-in Redis sharded pub/sub (`REDIS_SHARDED_PUBSUB=true`), `GET /api/metrics`, and a `pgbouncer` Docker Compose profile.
+
 ---
 
 ## Live Deployments

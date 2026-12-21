@@ -1,0 +1,143 @@
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface BallTrajectoryInput {
+  seq: number;
+  runs: number;
+  extras: number;
+  extraType: 'wd' | 'nb' | 'b' | 'lb' | null;
+  wicket: boolean;
+  shotZone?: string | null;
+}
+
+export interface DeliveryTrajectory {
+  /** Bowling delivery segment: release -> pitch bounce -> stumps/bat */
+  release: Vec3;
+  bounce: Vec3;
+  contact: Vec3;
+  /** Post-contact shot arc (optional for dots/wides/wickets) */
+  hasShot: boolean;
+  shotApex: Vec3;
+  shotEnd: Vec3;
+  /** Angle in degrees around outfield (0 = straight down the ground toward bowler) */
+  azimuthDeg: number;
+  /** Visual accent color matching the Krikbuzz Beige & Orange palette */
+  colorHex: '#E05A2B' | '#2E6F40' | '#6B635B';
+  /** Human-readable outcome label for the broadcast chyron */
+  outcomeLabel: string;
+}
+
+const ZONE_ANGLES_DEG: Record<string, number> = {
+  'mid-off': 15,
+  'long-off': 32,
+  'extra-cover': 55,
+  cover: 76,
+  point: 108,
+  'third-man': 150,
+  keeper: 180,
+  'fine-leg': 212,
+  'deep-square': 250,
+  'mid-wicket': 285,
+  'long-on': 326,
+  'mid-on': 345,
+};
+
+/**
+ * Maps a simulated/live `BallEvent` to deterministic 3D stadium coordinates
+ * (units ≈ meters, pitch runs along Z from bowler Z = -10.5 to batter Z = +10.5).
+ * Explicitly illustrative — derived from outcome & `shotZone`, not Hawk-Eye tracking.
+ */
+export function buildDeliveryTrajectory(ball: BallTrajectoryInput): DeliveryTrajectory {
+  const jitter = ((ball.seq * 17) % 16) - 8;
+  const baseAngle = ZONE_ANGLES_DEG[ball.shotZone ?? 'cover'] ?? ((ball.seq * 43) % 360);
+  const azimuthDeg = baseAngle + jitter;
+  const rad = (azimuthDeg * Math.PI) / 180;
+
+  // Bowler release slightly wide of the crease on Z = -10.5
+  const overRoundSide = ball.seq % 2 === 0 ? 0.55 : -0.55;
+  const release: Vec3 = { x: overRoundSide, y: 2.05, z: -10.5 };
+
+  // Pitch bounce length varies deterministically (yorker, good length, short)
+  const lengthShift = ((ball.seq * 11) % 30) / 10; // 0.0 .. 2.9 m
+  const bounceZ = ball.runs === 6 ? 4.2 : 3.2 + lengthShift;
+  const bounceX =
+    ball.extraType === 'wd'
+      ? (ball.seq % 2 === 0 ? 1.45 : -1.45)
+      : ((ball.seq * 7) % 7 - 3) * 0.08;
+  const bounce: Vec3 = { x: bounceX, y: 0.06, z: bounceZ };
+
+  // Contact point near batting crease (Z = +9.8)
+  const contactY = ball.wicket ? 0.68 : ball.extraType === 'wd' ? 0.9 : 0.6 + (ball.runs >= 4 ? 0.25 : 0.1);
+  const contact: Vec3 = {
+    x: ball.extraType === 'wd' ? bounceX * 1.15 : bounceX * 0.35,
+    y: contactY,
+    z: 9.8,
+  };
+
+  let shotDist = 0;
+  let apexY = 0.5;
+  if (ball.runs >= 6) {
+    shotDist = 42; // sails cleanly over the 36m stadium rope
+    apexY = 12.5;
+  } else if (ball.runs === 4) {
+    shotDist = 36.2; // reaches the boundary cushion
+    apexY = ball.seq % 3 === 0 ? 4.6 : 1.1;
+  } else if (ball.runs >= 2) {
+    shotDist = 24;
+    apexY = 2.4;
+  } else if (ball.runs === 1) {
+    shotDist = 15.5;
+    apexY = 1.25;
+  }
+
+  // Coordinate frame: 0° = straight toward bowler (-Z), 90° = off-side (+X)
+  const endX = Math.sin(rad) * shotDist;
+  const endZ = -Math.cos(rad) * shotDist + 9.8 * (1 - Math.min(1, shotDist / 36));
+  const clampedRadius = Math.hypot(endX, endZ);
+  const finalScale = clampedRadius > 41 ? 41 / clampedRadius : 1;
+
+  const shotEnd: Vec3 = {
+    x: endX * finalScale,
+    y: ball.runs >= 6 ? 1.4 : 0.14,
+    z: endZ * finalScale,
+  };
+
+  const shotApex: Vec3 = {
+    x: (contact.x + shotEnd.x) * 0.5,
+    y: apexY,
+    z: (contact.z + shotEnd.z) * 0.5,
+  };
+
+  const hasShot = !ball.wicket && ball.runs > 0 && ball.extraType !== 'wd';
+  const colorHex: DeliveryTrajectory['colorHex'] =
+    ball.wicket || ball.runs >= 4 ? '#E05A2B' : ball.runs > 0 ? '#2E6F40' : '#6B635B';
+
+  const outcomeLabel = ball.wicket
+    ? 'WICKET!'
+    : ball.runs === 6
+      ? 'SIX'
+      : ball.runs === 4
+        ? 'FOUR'
+        : ball.extraType === 'wd'
+          ? 'WIDE'
+          : ball.extraType === 'nb'
+            ? 'NO BALL'
+            : ball.runs === 0
+              ? 'DOT BALL'
+              : `${ball.runs} RUN${ball.runs === 1 ? '' : 'S'}`;
+
+  return {
+    release,
+    bounce,
+    contact,
+    hasShot,
+    shotApex,
+    shotEnd,
+    azimuthDeg,
+    colorHex,
+    outcomeLabel,
+  };
+}

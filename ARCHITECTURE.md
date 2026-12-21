@@ -6,6 +6,20 @@ This document covers the high-level design (HLD), the low-level design (LLD) bro
 
 ---
 
+## 0. What Breaks First at 100,000 Fans (Implemented Mitigations)
+
+| Bottleneck at 100k | Symptom | Mitigation Implemented |
+|---|---|---|
+| Reconnect storm on `/ws` | Thousands of simultaneous `since=0` DB queries exhaust Postgres pool | Single-flight replay coalescing (`inFlightReplays`) + 800 ms L1 TTL cache in `ws/hub.ts` (and shared per-isolate room cache in `neon-entry.ts`) |
+| Single-thread broadcast stall | Synchronous loop over 20k+ sockets blocks Node event loop | Chunked `1000`-socket `setImmediate` room broadcast with pre-serialized payload reuse + slow-consumer eviction |
+| Repeated LLM `Ask` calls | Viral question spikes burn LLM quota and latency | Per-user `10 / 60s` sliding-window limit + 30 s `(matchId, seq, normalizedQuestion)` answer cache |
+| Viral chat & moderation flood | Thousands of fans posting identical cheers hammer WS & LLM | Room-level flood cap (`30 msgs / 2s`) + 5-min SHA-256 moderation decision cache |
+| Global `PSUBSCRIBE match:*` fan-out | Every WS hub receives traffic for all matches | Opt-in Redis Cluster sharded pub/sub (`REDIS_SHARDED_PUBSUB=true` using `SPUBLISH`/`SSUBSCRIBE`) |
+| Postgres connection limits | Stateless replicas open too many direct connections | Opt-in `pgbouncer` transaction-pooling service (`--profile scale`) in `docker-compose.yml` |
+| Blind tail latency | Lag & cache hit regressions go unnoticed | Runtime `GET /api/metrics` endpoint exposing `monitorEventLoopDelay`, memory RSS, cache hits, coalesced replays, and throttled counts |
+
+---
+
 ## 1. Goals and constraints
 
 | Requirement | Target | How it is met |
