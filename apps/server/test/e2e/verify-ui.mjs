@@ -176,7 +176,45 @@ async function run() {
   assert(scrollStats.askTop >= scrollStats.headerBottom, `Ask card clipped under header: ${JSON.stringify(scrollStats)}`);
   console.log(`  [AUTH] Ask the Match scroll clearance verified (headerBottom=${scrollStats.headerBottom}, askTop=${scrollStats.askTop})`);
 
-  // Verify Wagon Wheel zoom & pop-up modal
+  // Verify v2 features: BroadcastBanner, SectionNavTabs, TeamFlag SVGs, Fan Zone, MatchCharts (Worm + Test Combo), and 2D/3D Wagon Wheel toggle
+  assert((await page.locator('[data-testid="broadcast-banner"]').count()) === 1, 'Missing BroadcastBanner');
+  assert((await page.locator('[data-testid="section-nav-tabs"]').count()) === 1, 'Missing SectionNavTabs');
+  const flagCount = await page.locator('svg[data-team-flag]').count();
+  assert(flagCount >= 14, `Expected >=14 inline TeamFlag SVGs across ticker/cards, got ${flagCount}`);
+  const fanZoneHeading = await page.locator('#fan-zone h2').textContent();
+  assert(fanZoneHeading?.includes('Fan Zone'), `Expected Fan Zone heading, got ${fanZoneHeading}`);
+
+  // Verify limited-overs Worm graph and Test Combo bar+line graph
+  await page.getByRole('tab', { name: 'T20', exact: true }).click();
+  await page.waitForTimeout(200);
+  await page.locator('[data-testid="ticker-matches"] button').first().click();
+  await page.waitForTimeout(450);
+  const t20ChartText = await page.locator('[data-testid="match-charts"]').textContent();
+  assert(t20ChartText?.includes('Worm') || t20ChartText?.includes('Manhattan'), 'Expected Worm/Manhattan chart controls on T20 match');
+
+  await page.getByRole('tab', { name: 'TEST', exact: true }).click();
+  await page.waitForTimeout(200);
+  await page.locator('[data-testid="ticker-matches"] button').filter({ hasText: 'TEA BREAK' }).first().click();
+  await page.waitForTimeout(450);
+  const testChartText = await page.locator('[data-testid="match-charts"]').textContent();
+  assert(testChartText?.includes('Test Session Tempo'), 'Expected Test Session Tempo combo chart on TEST match');
+  assert(testChartText?.includes('TEA BREAK'), 'Expected TEA BREAK band on TEST match chart');
+  console.log(`  [AUTH] v2 verified: BroadcastBanner, SectionNavTabs, ${flagCount} TeamFlags, Fan Zone, T20 Worm, TEST Combo+TEA BREAK`);
+
+  // Return to ALL tab & verify Wagon Wheel 2D/3D toggle + zoom & pop-up modal
+  await page.getByRole('tab', { name: 'ALL', exact: true }).click();
+  await page.waitForTimeout(200);
+  await page.locator('#wagon-wheel').getByRole('tab', { name: '3D Replay' }).click();
+  await page.waitForTimeout(700);
+  const wheel3DText = await page.locator('#wagon-wheel').textContent();
+  assert(
+    wheel3DText?.includes('Illustrative Path') || wheel3DText?.includes('3D WebGL unavailable'),
+    'Expected 3D Replay viewport or graceful WebGL fallback',
+  );
+  await page.locator('#wagon-wheel').getByRole('tab', { name: '2D Map' }).click();
+  await page.waitForTimeout(250);
+  console.log('  [AUTH] Wagon Wheel 2D Map / 3D Replay toggle verified');
+
   await page.locator('button[aria-label="Expand wagon wheel"]').click();
   await page.waitForSelector('[aria-label="Expanded Wagon Wheel"]', { timeout: 5000 });
   await page.locator('[aria-label="Expanded Wagon Wheel"] button[aria-label="Zoom in wagon wheel"]').click();
