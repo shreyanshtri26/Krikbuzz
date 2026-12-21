@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Languages, Mic2 } from 'lucide-react';
+import { Mic2 } from 'lucide-react';
 import type { BallEvent } from '../types';
 import {
   getStyledCommentary,
   outcomeLabelHi,
   type CommentaryLang,
-  type EnVoice,
-  type HiVoice,
 } from '../utils/commentaryStyles';
 
 interface BallFeedProps {
@@ -35,14 +33,11 @@ function outcomeChip(b: BallEvent): { label: string; cls: string } {
 export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
   const [lang, setLang] = useState<CommentaryLang>(() => {
     try {
-      const saved = window.localStorage.getItem('krikbuzz_comm_lang');
-      return saved === 'hi' ? 'hi' : 'en';
+      return window.localStorage.getItem('krikbuzz_comm_lang') === 'hi' ? 'hi' : 'en';
     } catch {
       return 'en';
     }
   });
-  const [enVoice, setEnVoice] = useState<EnVoice>('mix');
-  const [hiVoice, setHiVoice] = useState<HiVoice>('mix');
 
   useEffect(() => {
     try {
@@ -60,102 +55,54 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
       data-testid="ball-feed"
       className="scroll-mt-20 rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card"
     >
-      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Two clean tabs: English (Shastri & Bhogle) | हिंदी (Razdan & Sidhu) */}
+      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <h2 className="font-display text-base font-bold text-charcoal">
               {lang === 'hi' ? 'बॉल-दर-बॉल कमेंट्री' : 'Ball-by-Ball Commentary'}
             </h2>
             <span className="text-[11px] font-mono text-taupe tabular-nums">
-              {balls.length} {lang === 'hi' ? 'गेंदें' : 'deliveries'}
+              {balls.length} {lang === 'hi' ? 'गेंदें' : 'balls'}
             </span>
           </div>
-
-          {/* English / Hindi Commentary Language Toggle */}
-          <div
-            className="inline-flex items-center gap-1 rounded-lg bg-parchment border border-sandstone p-0.5 text-[11px] font-bold"
-            role="tablist"
-            aria-label="Commentary language"
-          >
-            <Languages className="w-3.5 h-3.5 text-taupe ml-1.5 mr-0.5" />
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lang === 'en'}
-              data-testid="comm-lang-en"
-              onClick={() => setLang('en')}
-              className={`px-2.5 py-1 rounded-md transition-colors ${
-                lang === 'en' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
-              }`}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lang === 'hi'}
-              data-testid="comm-lang-hi"
-              onClick={() => setLang('hi')}
-              className={`px-2.5 py-1 rounded-md transition-colors ${
-                lang === 'hi' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
-              }`}
-            >
-              हिंदी
-            </button>
+          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-taupe font-medium">
+            <Mic2 className="w-3 h-3 text-terracotta flex-shrink-0" />
+            <span data-testid="comm-duo-label">
+              {lang === 'hi' ? 'Vivek Razdan & Navjot Sidhu' : 'Ravi Shastri & Harsha Bhogle'}
+            </span>
           </div>
         </div>
 
-        {/* Commentator Voice / Style Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Commentary voice style">
-            <Mic2 className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
-            {lang === 'en'
-              ? (
-                [
-                  { id: 'mix', label: 'Mix (Shastri + Bhogle)' },
-                  { id: 'shastri', label: 'Ravi Shastri' },
-                  { id: 'bhogle', label: 'Harsha Bhogle' },
-                ] as Array<{ id: EnVoice; label: string }>
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  data-testid={`comm-voice-${v.id}`}
-                  onClick={() => setEnVoice(v.id)}
-                  className={`flex-shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
-                    enVoice === v.id
-                      ? 'bg-charcoal text-parchment border-charcoal'
-                      : 'bg-parchment text-taupe border-sandstone hover:text-charcoal hover:border-terracotta/60'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))
-              : (
-                [
-                  { id: 'mix', label: 'मिक्स (Razdan + Sidhu)' },
-                  { id: 'razdan', label: 'Vivek Razdan' },
-                  { id: 'sidhu', label: 'Navjot Sidhu' },
-                ] as Array<{ id: HiVoice; label: string }>
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  data-testid={`comm-voice-${v.id}`}
-                  onClick={() => setHiVoice(v.id)}
-                  className={`flex-shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
-                    hiVoice === v.id
-                      ? 'bg-charcoal text-parchment border-charcoal'
-                      : 'bg-parchment text-taupe border-sandstone hover:text-charcoal hover:border-terracotta/60'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
-          </div>
-          <span className="text-[10px] text-taupe">
-            {lang === 'hi' ? 'शैली-प्रेरित लाइव कमेंट्री' : 'Style-inspired live calls'}
-          </span>
+        <div
+          className="inline-flex items-center rounded-lg bg-parchment border border-sandstone p-0.5 text-xs font-bold"
+          role="tablist"
+          aria-label="Commentary language"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={lang === 'en'}
+            data-testid="comm-tab-en"
+            onClick={() => setLang('en')}
+            className={`px-3.5 py-1.5 rounded-md transition-colors ${
+              lang === 'en' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
+            }`}
+          >
+            English
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={lang === 'hi'}
+            data-testid="comm-tab-hi"
+            onClick={() => setLang('hi')}
+            className={`px-3.5 py-1.5 rounded-md transition-colors ${
+              lang === 'hi' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
+            }`}
+          >
+            हिंदी
+          </button>
         </div>
       </div>
 
@@ -167,8 +114,8 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
         <ul className="divide-y divide-sandstone/70 max-h-[520px] overflow-y-auto">
           {newestFirst.map((b, idx) => {
             const chip = outcomeChip(b);
-            const styled = getStyledCommentary(b, lang, enVoice, hiVoice);
-            const isHighEnergySpeaker = styled.speaker === 'Shastri' || styled.speaker === 'Sidhu';
+            const styled = getStyledCommentary(b, lang, 'mix', 'mix');
+            const isHighEnergy = styled.speaker === 'Shastri' || styled.speaker === 'Sidhu';
             return (
               <li
                 key={b.seq}
@@ -214,7 +161,7 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
                     </span>
                     <span
                       className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
-                        isHighEnergySpeaker
+                        isHighEnergy
                           ? 'bg-terracotta/12 text-terracotta border-terracotta/30'
                           : 'bg-sand text-charcoal border-sandstone'
                       }`}

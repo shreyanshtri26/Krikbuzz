@@ -3,6 +3,7 @@ import type { BallEvent } from '../types';
 export type CommentaryLang = 'en' | 'hi';
 export type EnVoice = 'mix' | 'shastri' | 'bhogle';
 export type HiVoice = 'mix' | 'razdan' | 'sidhu';
+export type UnifiedVoice = 'all' | 'shastri' | 'bhogle' | 'razdan' | 'sidhu';
 
 const ZONE_HI: Record<string, string> = {
   cover: 'कवर',
@@ -363,4 +364,29 @@ export function getStyledCommentary(
   if (enVoice === 'shastri') return formatShastri(b);
   if (enVoice === 'bhogle') return formatBhogle(b);
   return b.seq % 2 === 0 ? formatShastri(b) : formatBhogle(b);
+}
+
+/**
+ * Unified 4-commentator feed combining English (Shastri + Bhogle) and Hindi (Razdan + Sidhu)
+ * into a single rotating broadcast box, or locked to one chosen commentator.
+ */
+export function getUnifiedCommentary(
+  b: BallEvent,
+  voice: UnifiedVoice,
+): StyledCommentary & { isHindi: boolean } {
+  if (voice === 'shastri') return { ...formatShastri(b), isHindi: false };
+  if (voice === 'bhogle') return { ...formatBhogle(b), isHindi: false };
+  if (voice === 'razdan') return { ...formatRazdan(b), isHindi: true };
+  if (voice === 'sidhu') return { ...formatSidhu(b), isHindi: true };
+
+  switch (Math.abs(b.seq) % 4) {
+    case 0:
+      return { ...formatShastri(b), isHindi: false };
+    case 1:
+      return { ...formatRazdan(b), isHindi: true };
+    case 2:
+      return { ...formatBhogle(b), isHindi: false };
+    default:
+      return { ...formatSidhu(b), isHindi: true };
+  }
 }
