@@ -288,7 +288,7 @@ The reconnect storm: simultaneous `since` queries saturate Postgres. Mitigations
 ## Verified Test Results
 
 - `npm run build`: passed cleanly (`@krikbuzz/server` `tsc` and `@krikbuzz/web` `tsc -b && vite build`; `WagonWheel3D` lazy-chunked separately).
-- `npm test`: **6 test files passed, 30/30 tests passed** (`charts`, `wagonAnalytics`, `domain`, `rateLimit`, `scale`, stateless `api` contract).
+- `npm test`: **6 test files passed, 31/31 tests passed** (`charts`, `wagonAnalytics`, `domain`, `rateLimit`, `scale`, stateless `api` contract).
 - `npm run test:load` (local Node `ws`): **50 WS clients, p99 spread = 181 ms, 0 errors**.
 - `npm run test:load` (live Neon Functions WSS): **50 WS clients, 6 full-fanout balls, p99 spread = 217 ms, 0 errors**.
 - Live `KrikStat AI` verification: 10 grounded queries (wickets fallen, top 3 economy bowlers, best strike rate, most sixes, last 6 balls, top scorer, current score, over summary) returned exact grounded stats without false refusals.
