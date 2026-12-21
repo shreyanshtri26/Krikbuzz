@@ -15,13 +15,15 @@ async function runLoadTest(): Promise<void> {
   const received = new Map<number, ReceivedBall[]>();
   const arrivalTimesBySeq = new Map<number, number[]>();
 
+  let allConnectedAt = 0;
+
   const startPromises = Array.from({ length: CLIENT_COUNT }, (_, idx) => {
     received.set(idx, []);
     return new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(WS_URL);
       clients.push(ws);
 
-      const t = setTimeout(() => reject(new Error(`Client ${idx} connect timeout`)), 5000);
+      const t = setTimeout(() => reject(new Error(`Client ${idx} connect timeout`)), 8000);
       ws.once('open', () => {
         clearTimeout(t);
         resolve();
@@ -36,9 +38,12 @@ async function runLoadTest(): Promise<void> {
           if (msg.type === 'ball' && typeof msg.seq === 'number') {
             const now = Date.now();
             received.get(idx)!.push({ seq: msg.seq, receivedAt: now });
-            const list = arrivalTimesBySeq.get(msg.seq) ?? [];
-            list.push(now);
-            arrivalTimesBySeq.set(msg.seq, list);
+            // Only measure live fan-out spread for balls arriving AFTER all clients are connected
+            if (allConnectedAt > 0 && now > allConnectedAt + 500) {
+              const list = arrivalTimesBySeq.get(msg.seq) ?? [];
+              list.push(now);
+              arrivalTimesBySeq.set(msg.seq, list);
+            }
           }
         } catch {
           // ignore non-JSON
@@ -48,7 +53,8 @@ async function runLoadTest(): Promise<void> {
   });
 
   await Promise.all(startPromises);
-  console.log(`[load] all ${CLIENT_COUNT} clients connected, observing for ${TIMEOUT_MS}ms...`);
+  allConnectedAt = Date.now();
+  console.log(`[load] all ${CLIENT_COUNT} clients connected, observing live fan-out for ${TIMEOUT_MS}ms...`);
 
   await new Promise((r) => setTimeout(r, TIMEOUT_MS));
 

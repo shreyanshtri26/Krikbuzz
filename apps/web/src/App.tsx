@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { LogOut, Play, User as UserIcon } from 'lucide-react';
+import { LogOut, Play, User as UserIcon, Bell, BellRing } from 'lucide-react';
 import type {
   ChatMessage,
   InningsSummaryData,
@@ -56,6 +56,8 @@ export default function App() {
   const [summaries, setSummaries] = useState<InningsSummaryData[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [simNotice, setSimNotice] = useState<string | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   const activeMatchIdRef = useRef(activeMatchId);
   activeMatchIdRef.current = activeMatchId;
@@ -214,6 +216,55 @@ export default function App() {
     }
   };
 
+  const handleEnablePush = async () => {
+    if (!isAuthenticated) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      setSimNotice('Push notifications are not supported in this browser.');
+      setTimeout(() => setSimNotice(null), 3500);
+      return;
+    }
+    setPushBusy(true);
+    try {
+      const { publicKey } = await request<{ publicKey: string | null }>('/api/push/public-key');
+      if (!publicKey) {
+        setSimNotice('Push alerts are not configured on this server.');
+        setTimeout(() => setSimNotice(null), 3500);
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setSimNotice('Notification permission was declined.');
+        setTimeout(() => setSimNotice(null), 3500);
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const base64 = publicKey.replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '='));
+      const applicationServerKey = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      const json = sub.toJSON();
+      await request('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({
+          endpoint: json.endpoint,
+          keys: json.keys,
+          matchId: activeMatchId,
+        }),
+      });
+      setPushSubscribed(true);
+      setSimNotice('Wicket push alerts enabled!');
+      setTimeout(() => setSimNotice(null), 3500);
+    } catch (err) {
+      setSimNotice(err instanceof Error ? err.message : 'Could not enable push alerts.');
+      setTimeout(() => setSimNotice(null), 3500);
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-parchment text-charcoal flex flex-col">
       {/* Header Navigation Bar */}
@@ -227,6 +278,24 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {isAuthenticated && (
+              <button
+                type="button"
+                disabled={pushBusy || pushSubscribed}
+                onClick={() => void handleEnablePush()}
+                aria-label={pushSubscribed ? 'Wicket alerts enabled' : 'Enable wicket alerts'}
+                title={pushSubscribed ? 'Wicket alerts enabled' : 'Enable wicket push alerts'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                  pushSubscribed
+                    ? 'bg-pitch/10 border-pitch/30 text-pitch'
+                    : 'bg-parchment border-sandstone text-charcoal hover:border-terracotta hover:text-terracotta'
+                }`}
+              >
+                {pushSubscribed ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+                <span className="hidden md:inline">{pushSubscribed ? 'Alerts On' : 'Alerts'}</span>
+              </button>
+            )}
+
             {user?.role === 'admin' && (
               <button
                 type="button"

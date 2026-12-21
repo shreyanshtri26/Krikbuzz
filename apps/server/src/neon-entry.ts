@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { attachDatabasePool } from '@neon/functions';
 import { upgradeWebSocket } from '@neon/functions/hono';
 import bcrypt from 'bcryptjs';
+import webpush from 'web-push';
 import { z } from 'zod';
 import { pool, checkDbHealth } from './infra/db/pool.js';
 import { withTx } from './infra/db/tx.js';
@@ -16,11 +17,12 @@ import {
 } from './infra/repos/balls.js';
 import { getLeaderboard, getRecentOverResults, getUserPredictions } from './infra/repos/predictions.js';
 import { insertChatMessage, listRecentChat } from './infra/repos/chat.js';
-import { getInningsSummaries, upsertCommentary } from './infra/repos/commentary.js';
+import { getInningsSummaries, upsertCommentary, upsertInningsSummary } from './infra/repos/commentary.js';
 import { matchTools } from './infra/llm/tools.js';
 import {
   answerMatchQuestion,
   generateCommentaryLine,
+  generateInningsHighlights,
   llmBreaker,
   moderateMessage,
 } from './infra/llm/index.js';
@@ -28,13 +30,352 @@ import { templateCommentary } from './domain/ask-validator.js';
 import { overOf } from './domain/overs.js';
 import { signToken, verifyToken } from './http/middleware/auth.js';
 import { checkSlidingWindow } from './http/middleware/rateLimit.js';
-import { simulateOneBall } from './workers/simulator.js';
+import { simulateOneBallDetailed } from './workers/simulator.js';
 import { scoreOverIfReady } from './workers/overScorer.js';
 import { config } from './config.js';
 
 // Prevent idle Postgres disconnects from crashing Neon Function isolates
 attachDatabasePool(pool);
 
+let pushConfigured = false;
+if (config.vapidPublicKey && config.vapidPrivateKey) {
+  try {
+    webpush.setVapidDetails(config.vapidSubject, config.vapidPublicKey, config.vapidPrivateKey);
+    pushConfigured = true;
+  } catch (err) {
+    console.warn('[push] VAPID setup failed:', (err as Error).message);
+  }
+}
+
+// ============================================================
+// Shared Per-Isolate Room Hub (Single-Flight Replay + 1 Poll/Room)
+// Prevents 50+ concurrent WS clients from exhausting Postgres pool!
+// ============================================================
+interface NeonWs {
+  send(data: string): void;
+  readyState: number;
+}
+
+interface RoomState {
+  matchId: string;
+  sockets: Set<NeonWs>;
+  cachedBalls: Array<{ seq: number; raw: string }>;
+  maxSeq: number;
+  lastChatId: number;
+  lastLoadedAt: number;
+  inFlightLoad: Promise<void> | null;
+  pollTimer: ReturnType<typeof setInterval> | null;
+  pingTimer: ReturnType<typeof setInterval> | null;
+  simTimer: ReturnType<typeof setInterval> | null;
+  simBusy: boolean;
+}
+
+const rooms = new Map<string, RoomState>();
+const socketLastSeq = new WeakMap<NeonWs, number>();
+const CACHE_TTL_MS = 1200;
+const POLL_INTERVAL_MS = 200;
+const HEARTBEAT_MS = 25_000;
+const DEMO_SIM_INTERVAL_MS = 2500;
+
+function sendBallOnce(ws: NeonWs, seq: number, raw: string): boolean {
+  const prev = socketLastSeq.get(ws) ?? 0;
+  if (seq <= prev) return false;
+  if (ws.readyState !== 1) return false;
+  socketLastSeq.set(ws, seq);
+  ws.send(raw);
+  return true;
+}
+
+function broadcastBall(room: RoomState, seq: number, raw: string): void {
+  for (const ws of room.sockets) {
+    try {
+      sendBallOnce(ws, seq, raw);
+    } catch {
+      room.sockets.delete(ws);
+    }
+  }
+}
+
+function broadcast(room: RoomState, raw: string): void {
+  for (const ws of room.sockets) {
+    try {
+      if (ws.readyState === 1) ws.send(raw);
+    } catch {
+      room.sockets.delete(ws);
+    }
+  }
+}
+
+function getOrCreateRoom(matchId: string): RoomState {
+  let room = rooms.get(matchId);
+  if (room) return room;
+
+  room = {
+    matchId,
+    sockets: new Set(),
+    cachedBalls: [],
+    maxSeq: 0,
+    lastChatId: 0,
+    lastLoadedAt: 0,
+    inFlightLoad: null,
+    pollTimer: null,
+    pingTimer: null,
+    simTimer: null,
+    simBusy: false,
+  };
+  rooms.set(matchId, room);
+  return room;
+}
+
+async function ensureRoomCacheLoaded(room: RoomState): Promise<void> {
+  if (Date.now() - room.lastLoadedAt < CACHE_TTL_MS && room.cachedBalls.length > 0) {
+    return;
+  }
+  if (room.inFlightLoad) {
+    return room.inFlightLoad;
+  }
+
+  room.inFlightLoad = (async () => {
+    try {
+      const [match, rows, chats] = await Promise.all([
+        getMatchById(room.matchId),
+        getBallsSince(room.matchId, 0, 5000),
+        listRecentChat(room.matchId, 1),
+      ]);
+      room.cachedBalls = rows.map((r) => ({
+        seq: r.seq,
+        raw: JSON.stringify(formatBallWire(r, match?.score_snapshot)),
+      }));
+      room.maxSeq = rows.length > 0 ? rows[rows.length - 1].seq : 0;
+      room.lastChatId = chats.length > 0 ? Number(chats[chats.length - 1].id) : 0;
+      room.lastLoadedAt = Date.now();
+    } finally {
+      room.inFlightLoad = null;
+    }
+  })();
+
+  return room.inFlightLoad;
+}
+
+async function sendWicketPush(matchId: string, batter: string, bowler: string, dismissal?: string | null) {
+  if (!pushConfigured) return;
+  try {
+    const res = await pool.query<{ endpoint: string; keys: { p256dh: string; auth: string } }>(
+      `SELECT endpoint, keys FROM push_subscriptions WHERE match_id = $1 OR match_id IS NULL`,
+      [matchId],
+    );
+    const notif = JSON.stringify({
+      title: 'WICKET! Krikbuzz Live',
+      body: `${batter} dismissed (${dismissal ?? 'out'}) off ${bowler}`,
+      matchId,
+    });
+    for (const row of res.rows) {
+      try {
+        await webpush.sendNotification({ endpoint: row.endpoint, keys: row.keys }, notif);
+      } catch (err: unknown) {
+        const statusCode = (err as { statusCode?: number })?.statusCode;
+        if (statusCode === 410 || statusCode === 404) {
+          await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]);
+        }
+      }
+    }
+  } catch {
+    // non-blocking push best effort
+  }
+}
+
+async function processSimulatedBallSideEffects(
+  room: RoomState | undefined,
+  matchId: string,
+  sim: NonNullable<Awaited<ReturnType<typeof simulateOneBallDetailed>>>,
+) {
+  const { wire, isOverComplete, isInningsEnd, result } = sim;
+  const rawBall = JSON.stringify(wire);
+
+  // Immediately broadcast ball to every socket in this isolate BEFORE slow LLM call
+  if (room) {
+    room.cachedBalls.push({ seq: wire.seq, raw: rawBall });
+    if (room.cachedBalls.length > 600) room.cachedBalls.shift();
+    if (wire.seq > room.maxSeq) room.maxSeq = wire.seq;
+    room.lastLoadedAt = Date.now();
+    broadcastBall(room, wire.seq, rawBall);
+    if (result.overTransition) {
+      broadcast(
+        room,
+        JSON.stringify({
+          type: 'over',
+          matchId,
+          innings: wire.innings,
+          over: result.overTransition.over,
+          status: result.overTransition.status,
+        }),
+      );
+    }
+  }
+
+  // Fire-and-forget async side effects (never blocks live ball broadcast!)
+  void (async () => {
+    try {
+      const ballInput = {
+        runsBat: wire.runs,
+        extras: wire.extras,
+        extraType: wire.extraType,
+        isWicket: wire.wicket,
+        batter: wire.batter,
+        bowler: wire.bowler,
+        dismissal: wire.dismissal,
+        shotZone: wire.shotZone,
+      };
+      const llmLine = await generateCommentaryLine(
+        ballInput,
+        (wire as { score?: Record<string, unknown> }).score ?? {},
+      );
+      const line = llmLine ?? templateCommentary(ballInput);
+      const source = llmLine ? 'llm' : 'template';
+      await upsertCommentary(matchId, wire.seq, line, source);
+      if (room) {
+        broadcast(room, JSON.stringify({ type: 'commentary', matchId, seq: wire.seq, line, source }));
+      }
+    } catch {
+      // ignore non-blocking commentary failure
+    }
+
+    if (wire.wicket) {
+      void sendWicketPush(matchId, wire.batter, wire.bowler, wire.dismissal);
+    }
+
+    if (isOverComplete) {
+      try {
+        await scoreOverIfReady(matchId, wire.innings, wire.over);
+        const top = await getLeaderboard(matchId, 50);
+        if (room) {
+          broadcast(
+            room,
+            JSON.stringify({
+              type: 'leaderboard',
+              matchId,
+              over: wire.over,
+              innings: wire.innings,
+              top: top.map((e) => ({ user: e.user, points: e.points })),
+            }),
+          );
+        }
+      } catch {
+        // ignore scoring retry error
+      }
+    }
+
+    // G2: AI Innings Summary (3 grounded highlights) when innings ends
+    if (isInningsEnd) {
+      try {
+        const highlights = await generateInningsHighlights(matchId, wire.innings);
+        await upsertInningsSummary(matchId, wire.innings, highlights);
+        if (room) {
+          broadcast(room, JSON.stringify({ type: 'summary', matchId, innings: wire.innings, highlights }));
+        }
+      } catch {
+        // ignore summary generation error
+      }
+    }
+  })();
+}
+
+function startRoomTimers(room: RoomState): void {
+  if (!room.pollTimer) {
+    let pollBusy = false;
+    let tickCount = 0;
+    room.pollTimer = setInterval(async () => {
+      if (room.sockets.size === 0 || pollBusy) return;
+      pollBusy = true;
+      tickCount += 1;
+      try {
+        // Single JOIN query: gets new balls + latest match score_snapshot in ONE round-trip
+        const qRes = await pool.query(
+          `SELECT b.id, b.match_id, b.seq, b.innings, b.over_no, b.ball_in_over, b.is_legal,
+                  b.batter, b.bowler, b.runs_bat, b.extras, b.extra_type, b.is_wicket,
+                  b.dismissal, b.shot_zone, b.created_at,
+                  c.line AS commentary_line,
+                  m.score_snapshot
+           FROM balls b
+           JOIN matches m ON m.id = b.match_id
+           LEFT JOIN commentary c ON c.match_id = b.match_id AND c.seq = b.seq
+           WHERE b.match_id = $1 AND b.seq > $2
+           ORDER BY b.seq ASC
+           LIMIT 50`,
+          [room.matchId, room.maxSeq],
+        );
+        for (const row of qRes.rows) {
+          const raw = JSON.stringify(formatBallWire(row, row.score_snapshot));
+          room.cachedBalls.push({ seq: row.seq, raw });
+          if (room.cachedBalls.length > 600) room.cachedBalls.shift();
+          if (row.seq > room.maxSeq) room.maxSeq = row.seq;
+          broadcastBall(room, row.seq, raw);
+        }
+        // Poll chat every 6th tick (~1.8s) to keep ball poll ultra-lean
+        if (tickCount % 6 === 0) {
+          const chats = await listRecentChat(room.matchId, 15);
+          for (const msg of chats) {
+            const idNum = Number(msg.id);
+            if (idNum > room.lastChatId) {
+              room.lastChatId = idNum;
+              broadcast(room, JSON.stringify({ type: 'chat', ...msg }));
+            }
+          }
+        }
+      } catch {
+        // retry on next interval
+      } finally {
+        pollBusy = false;
+      }
+    }, POLL_INTERVAL_MS);
+  }
+
+  if (!room.pingTimer) {
+    room.pingTimer = setInterval(() => {
+      if (room.sockets.size === 0) return;
+      broadcast(room, '{"type":"ping"}');
+    }, HEARTBEAT_MS);
+  }
+
+  // Always-live demo match ticker: ~1 ball every 2.5s while any client is connected
+  if (room.matchId === config.demoMatchId && !room.simTimer) {
+    room.simTimer = setInterval(async () => {
+      if (room.sockets.size === 0 || room.simBusy) return;
+      room.simBusy = true;
+      try {
+        // Atomic FOR UPDATE timestamp guard inside simulateOneBallDetailed prevents bursts
+        const sim = await simulateOneBallDetailed(room.matchId, 2400);
+        if (sim) {
+          await processSimulatedBallSideEffects(room, room.matchId, sim);
+        }
+      } catch {
+        // retry next tick
+      } finally {
+        room.simBusy = false;
+      }
+    }, DEMO_SIM_INTERVAL_MS);
+  }
+}
+
+function maybeStopIdleRoom(room: RoomState): void {
+  if (room.sockets.size > 0) return;
+  if (room.pollTimer) {
+    clearInterval(room.pollTimer);
+    room.pollTimer = null;
+  }
+  if (room.pingTimer) {
+    clearInterval(room.pingTimer);
+    room.pingTimer = null;
+  }
+  if (room.simTimer) {
+    clearInterval(room.simTimer);
+    room.simTimer = null;
+  }
+}
+
+// ============================================================
+// Hono REST + WS App
+// ============================================================
 const app = new Hono();
 
 // Apply CORS strictly to /api/* (NEVER on /ws — cors() rebuilds 101 and breaks upgrade)
@@ -83,6 +424,11 @@ const predictionSchema = z.object({
 
 const chatSchema = z.object({ text: z.string().trim().min(1).max(280) });
 const askSchema = z.object({ question: z.string().trim().min(2).max(300) });
+const pushSubSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+  matchId: z.string().optional(),
+});
 
 // ---- Health ----
 app.get('/api/health', (c) => c.json({ status: 'ok' }));
@@ -96,6 +442,7 @@ app.get('/api/health/deep', async (c) => {
       checks: {
         postgres: dbOk ? 'ok' : 'down',
         runtime: 'neon-functions',
+        pushConfigured,
         llmCircuit: llmOk ? 'closed' : 'open',
       },
     },
@@ -303,20 +650,22 @@ app.post('/api/matches/:id/chat', async (c) => {
     text: parsed.data.text,
     moderation: mod.flaggedForReview ? 'flagged' : 'ok',
   });
-  return c.json(
-    {
-      message: {
-        type: 'chat',
-        id: inserted.id,
-        matchId,
-        user: user?.name ?? 'Fan',
-        text: parsed.data.text,
-        moderation: mod.flaggedForReview ? 'flagged' : 'ok',
-        createdAt: inserted.created_at,
-      },
-    },
-    201,
-  );
+  const wireChat = {
+    type: 'chat',
+    id: inserted.id,
+    matchId,
+    user: user?.name ?? 'Fan',
+    text: parsed.data.text,
+    moderation: mod.flaggedForReview ? 'flagged' : 'ok',
+    createdAt: inserted.created_at,
+  };
+  const room = rooms.get(matchId);
+  if (room) {
+    const idNum = Number(inserted.id);
+    if (idNum > room.lastChatId) room.lastChatId = idNum;
+    broadcast(room, JSON.stringify(wireChat));
+  }
+  return c.json({ message: wireChat }, 201);
 });
 
 // ---- Ask the Match ----
@@ -332,7 +681,27 @@ app.post('/api/matches/:id/ask', async (c) => {
   return c.json({ answer: result.answer, sources: result.sources, refused: result.refused });
 });
 
-// ---- Admin simulate (also runs inline commentary + over scoring on Neon Functions!) ----
+// ---- Web Push (B1) ----
+app.get('/api/push/public-key', (c) => {
+  return c.json({ publicKey: config.vapidPublicKey || null });
+});
+
+app.post('/api/push/subscribe', async (c) => {
+  const auth = getBearerUser(c.req.header('Authorization'));
+  if (!auth) return c.json({ error: 'unauthorized' }, 401);
+  const parsed = pushSubSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+  await pool.query(
+    `INSERT INTO push_subscriptions (user_id, endpoint, keys, match_id)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (endpoint) DO UPDATE
+       SET user_id = EXCLUDED.user_id, keys = EXCLUDED.keys, match_id = EXCLUDED.match_id`,
+    [auth.id, parsed.data.endpoint, JSON.stringify(parsed.data.keys), parsed.data.matchId ?? config.demoMatchId],
+  );
+  return c.json({ subscribed: true }, 201);
+});
+
+// ---- Admin simulate (with inline commentary, scoring, push & G2 summary) ----
 app.post('/api/matches/:id/simulate', async (c) => {
   const auth = getBearerUser(c.req.header('Authorization'));
   if (!auth) return c.json({ error: 'unauthorized' }, 401);
@@ -343,94 +712,48 @@ app.post('/api/matches/:id/simulate', async (c) => {
   const match = await getMatchById(matchId);
   if (!match) return c.json({ error: 'match_not_found' }, 404);
 
+  const room = rooms.get(matchId);
   const generated: number[] = [];
   for (let i = 0; i < 6; i += 1) {
-    const wire = await simulateOneBall(matchId);
-    if (!wire) break;
-    generated.push(wire.seq);
-    const ballInput = {
-      runsBat: wire.runs,
-      extras: wire.extras,
-      extraType: wire.extraType,
-      isWicket: wire.wicket,
-      batter: wire.batter,
-      bowler: wire.bowler,
-      dismissal: wire.dismissal,
-      shotZone: wire.shotZone,
-    };
-    const llmLine = await generateCommentaryLine(ballInput, (wire as { score?: Record<string, unknown> }).score ?? {});
-    await upsertCommentary(
-      matchId,
-      wire.seq,
-      llmLine ?? templateCommentary(ballInput),
-      llmLine ? 'llm' : 'template',
-    );
-    if (wire.isLegal && wire.ball === 6) {
-      await scoreOverIfReady(matchId, wire.innings, wire.over);
-    }
+    const sim = await simulateOneBallDetailed(matchId);
+    if (!sim) break;
+    generated.push(sim.wire.seq);
+    await processSimulatedBallSideEffects(room, matchId, sim);
   }
   return c.json({ accepted: true, matchId, simulatedBalls: generated.length }, 202);
 });
 
-// ---- WebSocket (Neon Functions native upgradeWebSocket, cross-isolate Postgres polling) ----
+// ---- WebSocket (Single-Flight Shared Room Hub, NO cors() middleware!) ----
 app.get(
   '/ws',
   upgradeWebSocket((c) => {
     const matchId = c.req.query('matchId') ?? 'demo';
-    let lastSeq = Math.max(0, Number.parseInt(c.req.query('since') ?? '0', 10) || 0);
-    let lastChatId = 0;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
-    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    const since = Math.max(0, Number.parseInt(c.req.query('since') ?? '0', 10) || 0);
+    const room = getOrCreateRoom(matchId);
+    let socketRef: NeonWs | null = null;
 
     return {
       async onOpen(_ev, ws) {
+        const rawWs = ws.raw as unknown as NeonWs;
+        socketRef = rawWs;
+        socketLastSeq.set(rawWs, since);
+        room.sockets.add(rawWs);
+        startRoomTimers(room);
+
         try {
-          const match = await getMatchById(matchId);
-          const missed = await getBallsSince(matchId, lastSeq, 5000);
-          for (const row of missed) {
-            lastSeq = row.seq;
-            ws.send(JSON.stringify(formatBallWire(row, match?.score_snapshot)));
+          await ensureRoomCacheLoaded(room);
+          for (const item of room.cachedBalls) {
+            if (item.seq > since) {
+              sendBallOnce(rawWs, item.seq, item.raw);
+            }
           }
-          const recentChat = await listRecentChat(matchId, 1);
-          lastChatId = recentChat.length > 0 ? Number(recentChat[recentChat.length - 1].id) : 0;
         } catch {
-          // keep socket alive for next poll
+          // keep socket alive; next room poll tick will catch up
         }
-
-        // Cross-isolate Postgres poll every 2.5s
-        pollTimer = setInterval(async () => {
-          try {
-            const match = await getMatchById(matchId);
-            const newBalls = await getBallsSince(matchId, lastSeq, 50);
-            for (const row of newBalls) {
-              lastSeq = row.seq;
-              ws.send(JSON.stringify(formatBallWire(row, match?.score_snapshot)));
-            }
-            const chats = await listRecentChat(matchId, 20);
-            for (const msg of chats) {
-              const idNum = Number(msg.id);
-              if (idNum > lastChatId) {
-                lastChatId = idNum;
-                ws.send(JSON.stringify({ type: 'chat', ...msg }));
-              }
-            }
-          } catch {
-            // retry on next tick
-          }
-        }, 2500);
-
-        // Application-level heartbeat every 25s (per neon-functions websockets guide)
-        pingTimer = setInterval(() => {
-          try {
-            ws.send('{"type":"ping"}');
-          } catch {
-            // ignore closed socket
-          }
-        }, 25_000);
       },
       onClose() {
-        if (pollTimer) clearInterval(pollTimer);
-        if (pingTimer) clearInterval(pingTimer);
+        if (socketRef) room.sockets.delete(socketRef);
+        maybeStopIdleRoom(room);
       },
     };
   }),

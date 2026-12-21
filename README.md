@@ -239,8 +239,9 @@ Legend: [DONE] complete | [PARTIAL] partial | [PLANNED] planned
 - `npm test`: **3 test files passed, 19/19 tests passed** (`domain`, `rateLimit`, stateless `api` contract).
 - `test:integration` (Local Postgres + Redis): **all 10 checks passed** (health, deep health, auth login, fan `403`, signup, prediction `201`/`409`, chat `422`/`429`, Ask SQL + refusal, admin `202`, WS `since` replay).
 - `test:integration` (Neon Functions + Lakebase Postgres): **all 10 checks passed** including WSS replay (`seq 6..25`).
-- `npm run test:load`: **50 WS clients, 52 full-fanout balls, p99 spread = 181 ms, 0 errors**.
-- Playwright E2E (`apps/server/test/e2e/verify-ui.mjs`): **passed on both `http://localhost:5173` and `https://krikbuzz.vercel.app`** — title, `/favicon.svg`, enhanced header logo, hero illustration, format filters, all 4 matches (`IND`, `ENG`, `NZ`, `WI`), innings tabs with 0 duplicate batters, 360px mobile overflow `false`, 0 console errors, 0 failed requests.
+- `npm run test:load` (local Node `ws`): **50 WS clients, 52 full-fanout balls, p99 spread = 181 ms, 0 errors**.
+- `npm run test:load` (live Neon Functions WSS): **50 WS clients, 4 live auto-ticked balls, p99 spread = 214 ms, 0 errors**.
+- Playwright E2E (`apps/server/test/e2e/verify-ui.mjs`): **passed on both `http://localhost:5173` and `https://krikbuzz.vercel.app`** — title, `/favicon.svg`, enhanced header logo, hero illustration, format filters, all 7 matches (`2 T20`, `2 TEST` w/ `TEA BREAK`, `3 ODI`), innings tabs with 0 duplicate batters, `KrikStat AI` + info toggle, `OPEN` predictions, scroll clearance, Wagon Wheel popup & zoom (`125%`), 360px mobile overflow `false`, 0 console errors, 0 failed requests.
 - Live Groq (`openai/gpt-oss-20b`) and Gemini (`gemini-flash-lite-latest`): both verified `200 OK` and serving grounded Ask the Match responses on local and Neon.
 
 ---
