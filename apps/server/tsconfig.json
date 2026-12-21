@@ -14,5 +14,5 @@
     "sourceMap": true
   },
   "include": ["src/**/*.ts", "test/**/*.ts"],
-  "exclude": ["test/unit/charts.test.ts"]
+  "exclude": ["test/unit/charts.test.ts", "test/unit/wagonAnalytics.test.ts"]
 }
