@@ -275,28 +275,37 @@ export function selectToolsForQuestion(question: string): Array<{
 }> {
   const q = question.toLowerCase();
   const calls: Array<{ name: MatchToolName; args: Record<string, unknown> }> = [];
+  const pushUnique = (name: MatchToolName, args: Record<string, unknown> = {}) => {
+    if (!calls.some((c) => c.name === name)) calls.push({ name, args });
+  };
 
-  if (/top\s*scorer|highest|most\s*runs|leading/.test(q)) {
-    calls.push({ name: 'get_top_scorer', args: {} });
+  if (/top\s*scorer|highest\s*run|most\s*runs|leading\s*run/.test(q)) {
+    pushUnique('get_top_scorer');
+    pushUnique('get_batting_stats');
   }
-  if (/wicket|dismissal|out\b|fall/.test(q)) {
-    calls.push({ name: 'get_wickets', args: {} });
+  if (/bowler|bowling|econo?m|ecno?m|\becon\b|expensive|conced|best\s*figure|most\s*wickets?|wickets?\s*taken|leading\s*wicket/.test(q)) {
+    pushUnique('get_bowling_stats');
   }
-  if (/bowler|bowling|economy|wickets taken/.test(q)) {
-    calls.push({ name: 'get_bowling_stats', args: {} });
+  if (/how\s*many\s*wickets?|wickets?\s*(have\s*)?fall|dismissal|fall\s*of|out\b/.test(q)) {
+    pushUnique('get_wickets');
   }
-  if (/batter|batting|strike\s*rate|four|six|4s|6s|scorecard|player/.test(q)) {
-    calls.push({ name: 'get_batting_stats', args: {} });
+  if (/batter|batting|strike\s*rate|\bsr\b|six|6s|four|4s|boundar|scorecard|player|top\s*\d/.test(q)) {
+    pushUnique('get_batting_stats');
   }
   const overMatch = q.match(/over\s*(\d+)/);
   if (overMatch) {
-    calls.push({ name: 'get_over_summary', args: { innings: 1, over: Number(overMatch[1]) } });
+    const innMatch = q.match(/innings?\s*(\d)/);
+    pushUnique('get_over_summary', {
+      innings: innMatch ? Number(innMatch[1]) : 1,
+      over: Number(overMatch[1]),
+    });
   }
-  if (/last|recent|previous/.test(q)) {
-    calls.push({ name: 'get_recent_balls', args: { n: 6 } });
+  if (/last|recent|previous|latest\s*ball/.test(q)) {
+    const nMatch = q.match(/last\s*(\d+)/);
+    pushUnique('get_recent_balls', { n: nMatch ? Math.min(20, Math.max(1, Number(nMatch[1]))) : 6 });
   }
-  if (calls.length === 0 || /score|run\s*rate|summary|total|status/.test(q)) {
-    calls.push({ name: 'get_scoreboard', args: {} });
+  if (calls.length === 0 || /current\s*score|score\b|run\s*rate|\brr\b|summary|total|status/.test(q)) {
+    pushUnique('get_scoreboard');
   }
   return calls.slice(0, 4);
 }

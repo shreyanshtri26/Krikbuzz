@@ -299,15 +299,111 @@ export interface AskResult {
   refused: boolean;
 }
 
+function parseRequestedLimit(q: string): number {
+  const m = q.match(/\b(?:top|best|worst|highest|lowest|first|last)\s*(\d+)\b|\b(\d+)\s*(?:highest|lowest|best|worst|top|most|recent)/);
+  const raw = m ? Number(m[1] ?? m[2]) : 0;
+  if (raw >= 2 && raw <= 6) return raw;
+  if (/\bthree\b/.test(q)) return 3;
+  if (/\btwo\b/.test(q)) return 2;
+  return 1;
+}
+
 function buildDeterministicToolAnswer(
   toolResults: Record<string, unknown>,
   question: string,
 ): string {
   const q = question.toLowerCase();
+  const limit = parseRequestedLimit(q);
+
+  // 1) Bowling economy / expensive / best figures / most wickets
+  if ('get_bowling_stats' in toolResults) {
+    const stats = (
+      toolResults.get_bowling_stats as {
+        stats: Array<{ bowler: string; overs: string; runs: number; wickets: number; economy: number; legalBalls: number }>;
+      }
+    ).stats;
+    if (stats.length > 0 && /econo?m|ecno?m|\becon\b|expensive|conced|most\s*wickets?|best\s*bowl|top\s*bowl|bowler|bowling/.test(q)) {
+      if (/highest\s*(?:econo?m|ecno?m|econ)|most\s*expensive|worst\s*(?:econo?m|ecno?m|econ)|expensive/.test(q)) {
+        const sorted = [...stats].sort((a, b) => b.economy - a.economy);
+        const picks = sorted.slice(0, limit);
+        if (picks.length === 1) {
+          const b = picks[0];
+          return `${b.bowler} has the highest economy at ${b.economy} (${b.runs} runs in ${b.overs} overs, ${b.wickets} wkt).`;
+        }
+        return `Highest economy: ${picks.map((b) => `${b.bowler} (${b.economy}, ${b.runs}r/${b.overs} ov)`).join(', ')}.`;
+      }
+      if (/best\s*econom|lowest\s*econom|most\s*econom|tightest/.test(q)) {
+        const sorted = [...stats].filter((b) => b.legalBalls > 0).sort((a, b) => a.economy - b.economy);
+        const picks = sorted.slice(0, limit);
+        if (picks.length === 1) {
+          const b = picks[0];
+          return `${b.bowler} has the best economy at ${b.economy} (${b.runs} runs in ${b.overs} overs, ${b.wickets} wkt).`;
+        }
+        return `Best economy: ${picks.map((b) => `${b.bowler} (${b.economy}, ${b.runs}r/${b.overs} ov)`).join(', ')}.`;
+      }
+      const picks = [...stats].sort((a, b) => b.wickets - a.wickets || a.economy - b.economy).slice(0, limit);
+      if (picks.length === 1) {
+        const b = picks[0];
+        return `${b.bowler} leads the bowling with ${b.wickets} wickets in ${b.overs} overs, conceding ${b.runs} runs (econ ${b.economy}).`;
+      }
+      return `Top bowlers: ${picks.map((b) => `${b.bowler} (${b.wickets}/${b.runs} in ${b.overs}, econ ${b.economy})`).join(', ')}.`;
+    }
+  }
+
+  // 2) Batting strike rate / sixes / fours / boundaries / top N scorers
+  if ('get_batting_stats' in toolResults) {
+    const stats = (
+      toolResults.get_batting_stats as {
+        stats: Array<{ batter: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number }>;
+      }
+    ).stats;
+    if (stats.length > 0) {
+      if (/strike\s*rate|\bsr\b/.test(q)) {
+        const qualified = stats.filter((s) => s.balls >= 3);
+        const pool = qualified.length > 0 ? qualified : stats;
+        const picks = [...pool].sort((a, b) => b.strikeRate - a.strikeRate).slice(0, limit);
+        if (picks.length === 1) {
+          const b = picks[0];
+          return `${b.batter} has the best strike rate at ${b.strikeRate} (${b.runs} runs off ${b.balls} balls).`;
+        }
+        return `Best strike rates: ${picks.map((b) => `${b.batter} (${b.strikeRate}, ${b.runs} off ${b.balls})`).join(', ')}.`;
+      }
+      if (/six|6s/.test(q)) {
+        const picks = [...stats].sort((a, b) => b.sixes - a.sixes || b.runs - a.runs).slice(0, limit);
+        if (picks.length === 1) {
+          const b = picks[0];
+          return `${b.batter} leads with ${b.sixes} six${b.sixes === 1 ? '' : 'es'} (${b.runs} runs off ${b.balls} balls).`;
+        }
+        return `Most sixes: ${picks.map((b) => `${b.batter} (${b.sixes})`).join(', ')}.`;
+      }
+      if (/four|4s/.test(q)) {
+        const picks = [...stats].sort((a, b) => b.fours - a.fours || b.runs - a.runs).slice(0, limit);
+        if (picks.length === 1) {
+          const b = picks[0];
+          return `${b.batter} leads with ${b.fours} four${b.fours === 1 ? '' : 's'} (${b.runs} runs off ${b.balls} balls).`;
+        }
+        return `Most fours: ${picks.map((b) => `${b.batter} (${b.fours})`).join(', ')}.`;
+      }
+      if (/boundar/.test(q)) {
+        const picks = [...stats]
+          .sort((a, b) => b.fours + b.sixes - (a.fours + a.sixes) || b.runs - a.runs)
+          .slice(0, limit);
+        return `Top boundary hitters: ${picks.map((b) => `${b.batter} (${b.fours}x4, ${b.sixes}x6)`).join(', ')}.`;
+      }
+      if (limit > 1 && /top|scorer|batter|batting|runs/.test(q)) {
+        const picks = stats.slice(0, limit);
+        return `Top scorers: ${picks.map((b) => `${b.batter} (${b.runs} off ${b.balls}, SR ${b.strikeRate})`).join(', ')}.`;
+      }
+    }
+  }
+
+  // 3) Single top scorer
   if ('get_top_scorer' in toolResults && toolResults.get_top_scorer) {
     const top = toolResults.get_top_scorer as { batter: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number };
     return `${top.batter} is the top scorer with ${top.runs} runs off ${top.balls} balls (${top.fours} fours, ${top.sixes} sixes, SR ${top.strikeRate}).`;
   }
+
+  // 4) Wickets fallen
   if ('get_wickets' in toolResults) {
     const w = toolResults.get_wickets as {
       count: number;
@@ -323,22 +419,28 @@ function buildDeterministicToolAnswer(
         : '';
     return `${w.count} wicket${w.count > 1 ? 's' : ''} fallen${split}. Latest: ${last.batter} (${last.dismissal}) at ${last.over}.${last.ball}.`;
   }
+
+  // 5) Specific over summary
   if ('get_over_summary' in toolResults) {
     const ov = toolResults.get_over_summary as { innings: number; over: number; runs: number; wickets: number };
     return `Over ${ov.over} (innings ${ov.innings}) yielded ${ov.runs} runs and ${ov.wickets} wicket${ov.wickets === 1 ? '' : 's'}.`;
   }
-  if ('get_bowling_stats' in toolResults && /bowler|bowling|economy/.test(q)) {
-    const stats = (toolResults.get_bowling_stats as { stats: Array<{ bowler: string; overs: string; runs: number; wickets: number; economy: number }> }).stats;
-    if (!stats.length) return REFUSAL_MESSAGE;
-    const b = stats[0];
-    return `${b.bowler} leads the bowling with ${b.wickets} wickets in ${b.overs} overs, conceding ${b.runs} runs (econ ${b.economy}).`;
+
+  // 6) Recent balls summary
+  if ('get_recent_balls' in toolResults) {
+    const balls = (
+      toolResults.get_recent_balls as {
+        balls: Array<{ runs: number; extras: number; extraType: string | null; wicket: boolean }>;
+      }
+    ).balls;
+    if (!balls.length) return REFUSAL_MESSAGE;
+    const runs = balls.reduce((s, b) => s + b.runs + b.extras, 0);
+    const wkts = balls.filter((b) => b.wicket).length;
+    const seq = balls.map((b) => (b.wicket ? 'W' : b.extraType === 'wd' ? 'Wd' : b.extraType === 'nb' ? 'Nb' : String(b.runs))).join(' ');
+    return `Last ${balls.length} balls: ${seq} (${runs} runs, ${wkts} wicket${wkts === 1 ? '' : 's'}).`;
   }
-  if ('get_batting_stats' in toolResults && /batter|batting|strike|four|six/.test(q)) {
-    const stats = (toolResults.get_batting_stats as { stats: Array<{ batter: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number }> }).stats;
-    if (!stats.length) return REFUSAL_MESSAGE;
-    const top = stats[0];
-    return `${top.batter}: ${top.runs} runs (${top.balls} balls, ${top.fours}x4, ${top.sixes}x6, SR ${top.strikeRate}).`;
-  }
+
+  // 7) Scoreboard / run rate
   if ('get_scoreboard' in toolResults) {
     const sb = toolResults.get_scoreboard as {
       teams: { a: string; b: string };
@@ -346,6 +448,7 @@ function buildDeterministicToolAnswer(
     };
     return `${sb.teams.a} vs ${sb.teams.b}: ${sb.current.runs}/${sb.current.wickets} in ${sb.current.overs} overs (RR ${sb.current.runRate}).`;
   }
+
   return REFUSAL_MESSAGE;
 }
 

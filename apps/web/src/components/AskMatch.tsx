@@ -13,6 +13,10 @@ const SAMPLE_QUESTIONS = [
   'What is the current score?',
   'How many wickets have fallen?',
   'Summarize over 2',
+  'Top 3 highest economy bowlers?',
+  'Who has the best strike rate?',
+  'Who hit the most sixes?',
+  'What happened in the last 6 balls?',
 ];
 
 interface SpeechRecognitionInstance {
