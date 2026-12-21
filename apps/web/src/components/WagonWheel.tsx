@@ -1,13 +1,38 @@
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
-import { Maximize2, X, ZoomIn, ZoomOut, RotateCcw, Play, Box, Compass, Layers } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
+import {
+  Maximize2,
+  X,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Play,
+  Pause,
+  Box,
+  Compass,
+  Layers,
+  Share2,
+  Gauge,
+  PieChart,
+} from 'lucide-react';
 import type { BallEvent } from '../types';
 import { buildDeliveryTrajectory } from '../utils/trajectory';
+import { getStyledCommentary, type CommentaryLang } from '../utils/commentaryStyles';
+import {
+  computeEightZoneStats,
+  extractUniquePlayers,
+  pitchLengthOfBall,
+  type PitchLengthBucket,
+  type WagonLens,
+} from '../utils/wagonAnalytics';
+import { downloadShotCardPng } from '../utils/shareShotCard';
 import type { CameraPreset, RunFilter } from './WagonWheel3D';
 
 const LazyWagonWheel3D = React.lazy(() => import('./WagonWheel3D'));
 
 interface WagonWheelProps {
   balls: BallEvent[];
+  matchLabel?: string;
+  scoreLine?: string;
 }
 
 const ZONE_ANGLES: Record<string, number> = {
@@ -24,23 +49,25 @@ const ZONE_ANGLES: Record<string, number> = {
   'third-man': 150,
 };
 
-const FIELD_LABELS: Array<{ label: string; angle: number; r: number }> = [
-  { label: 'Mid-off', angle: 12, r: 92 },
-  { label: 'Long-off', angle: 34, r: 100 },
-  { label: 'Cover', angle: 72, r: 92 },
-  { label: 'Point', angle: 110, r: 92 },
-  { label: '3rd Man', angle: 150, r: 96 },
-  { label: 'Fine Leg', angle: 210, r: 96 },
-  { label: 'Sq. Leg', angle: 252, r: 92 },
-  { label: 'Mid-wkt', angle: 286, r: 92 },
-  { label: 'Long-on', angle: 326, r: 100 },
-  { label: 'Mid-on', angle: 348, r: 88 },
-];
-
 const CAMERA_OPTIONS: Array<{ id: CameraPreset; label: string }> = [
   { id: 'side', label: 'Side' },
   { id: 'bowler', label: 'Bowler' },
   { id: 'overhead', label: 'Overhead' },
+];
+
+const LENS_OPTIONS: Array<{ id: WagonLens; label: string }> = [
+  { id: 'live', label: 'Live' },
+  { id: 'players', label: 'Players' },
+  { id: 'pitch', label: 'Pitch Map' },
+  { id: 'compare', label: 'Compare' },
+];
+
+const LENGTH_OPTIONS: Array<{ id: PitchLengthBucket; label: string }> = [
+  { id: 'all', label: 'All Lengths' },
+  { id: 'yorker', label: 'Yorker' },
+  { id: 'full', label: 'Full' },
+  { id: 'good', label: 'Good' },
+  { id: 'short', label: 'Short' },
 ];
 
 const MIN_ZOOM = 0.75;
@@ -54,27 +81,115 @@ function chipLabel(b: BallEvent): string {
   return String(b.runs);
 }
 
-/**
- * Full-width Interactive Wagon Wheel:
- * - Defaults to live-updating 3D Broadcast Replay powered by Three.js
- * - Shows cumulative 6, 4, 3, 2, 1 lines with clickable filter pills & counts
- * - Switches instantaneously to 2D Turf Map preserving active ball & filter
- * - True full-screen modal (edge-to-edge viewport) with floating broadcast HUD
- */
-export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
+export const WagonWheel: React.FC<WagonWheelProps> = ({
+  balls,
+  matchLabel = 'Live Match',
+  scoreLine = '',
+}) => {
   const [zoom, setZoom] = useState(1);
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<'2d' | '3d'>('3d');
+  const [lens, setLens] = useState<WagonLens>('live');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('side');
   const [runFilter, setRunFilter] = useState<RunFilter>('all');
+  const [pitchFilter, setPitchFilter] = useState<PitchLengthBucket>('all');
   const [showCumulative, setShowCumulative] = useState(true);
+  const [showZoneRing, setShowZoneRing] = useState(true);
+  const [slowMo, setSlowMo] = useState(false);
+
+  // Players & Compare lens selections
+  const { batters, bowlers, innings } = useMemo(() => extractUniquePlayers(balls), [balls]);
+  const [selectedBatter, setSelectedBatter] = useState<string>('ALL');
+  const [selectedBowler, setSelectedBowler] = useState<string>('ALL');
+  const [compareMode, setCompareMode] = useState<'players' | 'innings'>('players');
+  const [compareA, setCompareA] = useState<string>('');
+  const [compareB, setCompareB] = useState<string>('');
+
+  // Auto-default compare picks cleanly once batters populate
+  useEffect(() => {
+    if (innings.length > 1 && !compareA && !compareB) {
+      setCompareMode('innings');
+    } else if (batters.length >= 2 && (!compareA || !compareB)) {
+      if (!compareA) setCompareA(batters[0]);
+      if (!compareB) setCompareB(batters[1]);
+    }
+  }, [batters, innings, compareA, compareB]);
+
+  // Reset player filters cleanly if match switches
+  useEffect(() => {
+    if (selectedBatter !== 'ALL' && !batters.includes(selectedBatter)) setSelectedBatter('ALL');
+    if (selectedBowler !== 'ALL' && !bowlers.includes(selectedBowler)) setSelectedBowler('ALL');
+  }, [batters, bowlers, selectedBatter, selectedBowler]);
+
+  // Play Innings time-lapse scrubber
+  const [playingInnings, setPlayingInnings] = useState(false);
+  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+
   const [autoFollow, setAutoFollow] = useState(true);
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const handleCanvasReady = useCallback((c: HTMLCanvasElement | null) => {
+    canvasRef.current = c;
+  }, []);
+
+  // Auto-advance time-lapse scrubber when Play Innings is active
+  useEffect(() => {
+    if (!playingInnings || balls.length === 0) return;
+    const stepMs = slowMo ? 420 : 210;
+    const timer = setInterval(() => {
+      setScrubIndex((prev) => {
+        const next = (prev ?? 0) + 1;
+        if (next >= balls.length) {
+          setPlayingInnings(false);
+          return balls.length;
+        }
+        return next;
+      });
+    }, stepMs);
+    return () => clearInterval(timer);
+  }, [playingInnings, balls.length, slowMo]);
+
+  // Slice balls up to scrub cursor if user is playing/scrubbing innings
+  const timeSlicedBalls = useMemo(
+    () => (scrubIndex !== null ? balls.slice(0, scrubIndex) : balls),
+    [balls, scrubIndex],
+  );
+
+  // Apply Players lens filtering
+  const filteredBalls = useMemo(() => {
+    if (lens !== 'players') return timeSlicedBalls;
+    return timeSlicedBalls.filter((b) => {
+      if (selectedBatter !== 'ALL' && b.batter !== selectedBatter) return false;
+      if (selectedBowler !== 'ALL' && b.bowler !== selectedBowler) return false;
+      return true;
+    });
+  }, [timeSlicedBalls, lens, selectedBatter, selectedBowler]);
+
+  const compareSets = useMemo(() => {
+    if (compareMode === 'innings' && innings.length > 1) {
+      return {
+        labelA: `Innings ${innings[0]}`,
+        labelB: `Innings ${innings[1]}`,
+        a: timeSlicedBalls.filter((b) => b.innings === innings[0]),
+        b: timeSlicedBalls.filter((b) => b.innings === innings[1]),
+      };
+    }
+    const pickA = compareA || batters[0] || '';
+    const pickB = compareB || batters[1] || batters[0] || '';
+    return {
+      labelA: pickA || 'Batter A',
+      labelB: pickB || 'Batter B',
+      a: timeSlicedBalls.filter((b) => b.batter === pickA),
+      b: timeSlicedBalls.filter((b) => b.batter === pickB),
+    };
+  }, [compareMode, innings, batters, compareA, compareB, timeSlicedBalls]);
 
   const scoringShots = useMemo(
-    () => balls.filter((b) => b.runs > 0 && b.shotZone && b.shotZone !== 'wide'),
-    [balls],
+    () => filteredBalls.filter((b) => b.runs > 0 && b.shotZone && b.shotZone !== 'wide'),
+    [filteredBalls],
   );
 
   const counts = useMemo(
@@ -89,19 +204,93 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
     [scoringShots],
   );
 
-  const visible2DShots = useMemo(
-    () => (runFilter === 'all' ? scoringShots : scoringShots.filter((b) => b.runs === runFilter)),
-    [scoringShots, runFilter],
+  const zoneAnalytics = useMemo(() => {
+    const src =
+      lens === 'pitch' && pitchFilter !== 'all'
+        ? filteredBalls.filter((b) => pitchLengthOfBall(b) === pitchFilter)
+        : filteredBalls;
+    return computeEightZoneStats(src);
+  }, [filteredBalls, lens, pitchFilter]);
+
+  const hotspotZone = useMemo(
+    () => zoneAnalytics.zones.find((z) => z.id === zoneAnalytics.hotspotId) ?? null,
+    [zoneAnalytics],
   );
 
-  const lastSix = balls.slice(-6);
+  const visible2DShots = useMemo(() => {
+    if (lens === 'compare') return [];
+    return scoringShots.filter((b) => {
+      if (runFilter !== 'all' && b.runs !== runFilter) return false;
+      if (lens === 'pitch' && pitchFilter !== 'all' && pitchLengthOfBall(b) !== pitchFilter) return false;
+      return true;
+    });
+  }, [scoringShots, lens, runFilter, pitchFilter]);
+
+  const lastSix = filteredBalls.slice(-6);
 
   const activeBall =
-    !autoFollow && selectedSeq !== null
-      ? balls.find((b) => b.seq === selectedSeq) ?? balls[balls.length - 1] ?? null
-      : balls[balls.length - 1] ?? null;
+    scrubIndex !== null && timeSlicedBalls.length > 0
+      ? timeSlicedBalls[timeSlicedBalls.length - 1]
+      : !autoFollow && selectedSeq !== null
+        ? balls.find((b) => b.seq === selectedSeq) ?? filteredBalls[filteredBalls.length - 1] ?? null
+        : filteredBalls[filteredBalls.length - 1] ?? null;
 
   const activeTrajectory = activeBall ? buildDeliveryTrajectory(activeBall) : null;
+
+  // Tie live EN/HI commentator voice straight into the 3D chyron!
+  const commLang: CommentaryLang = (() => {
+    try {
+      return window.localStorage.getItem('krikbuzz_comm_lang') === 'hi' ? 'hi' : 'en';
+    } catch {
+      return 'en';
+    }
+  })();
+
+  const activeCall = activeBall ? getStyledCommentary(activeBall, commLang, 'mix', 'mix') : null;
+
+  const switchLens = (next: WagonLens) => {
+    setLens(next);
+    if (next === 'pitch') {
+      setCameraPreset('bowler');
+    } else if (next === 'compare') {
+      setCameraPreset('overhead');
+    } else if (cameraPreset === 'bowler' && next === 'live') {
+      setCameraPreset('side');
+    }
+    setReplayNonce((n) => n + 1);
+  };
+
+  const handleTogglePlayInnings = () => {
+    if (playingInnings) {
+      setPlayingInnings(false);
+      return;
+    }
+    setAutoFollow(false);
+    setScrubIndex((prev) => (prev === null || prev >= balls.length ? 1 : prev));
+    setPlayingInnings(true);
+  };
+
+  const handleShare = () => {
+    const ok = downloadShotCardPng({
+      matchLabel,
+      scoreLine,
+      lensLabel:
+        lens === 'players' && selectedBatter !== 'ALL'
+          ? `${selectedBatter} Shot Map`
+          : lens === 'pitch'
+            ? 'Pitch Map Heatmap'
+            : lens === 'compare'
+              ? `${compareSets.labelA} vs ${compareSets.labelB}`
+              : 'Live Wagon Wheel',
+      counts,
+      hotspot: hotspotZone,
+      sourceCanvas: mode === '3d' ? canvasRef.current : null,
+    });
+    if (ok) {
+      setShareToast('Shot Card PNG saved!');
+      setTimeout(() => setShareToast(null), 2600);
+    }
+  };
 
   const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, Number((z + STEP_ZOOM).toFixed(2))));
   const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, Number((z - STEP_ZOOM).toFixed(2))));
@@ -121,140 +310,430 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
     };
   }, [isOpen]);
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    if (e.deltaY < 0) zoomIn();
-    else zoomOut();
-  };
-
   const handleSelectBall = (seq: number) => {
+    setPlayingInnings(false);
+    setScrubIndex(null);
     setAutoFollow(false);
     setSelectedSeq(seq);
     setReplayNonce((n) => n + 1);
   };
 
-  const handleToggleAuto = () => {
+  const handleResumeLive = () => {
+    setPlayingInnings(false);
+    setScrubIndex(null);
     setAutoFollow(true);
     setSelectedSeq(null);
     setReplayNonce((n) => n + 1);
   };
 
-  const runFilterPills = (
-    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Filter shot lines by runs">
-      {(
-        [
-          { id: 'all', label: 'All', count: counts.all, accent: false },
-          { id: 6, label: '6s', count: counts[6], accent: true },
-          { id: 4, label: '4s', count: counts[4], accent: true },
-          { id: 3, label: '3s', count: counts[3], accent: false },
-          { id: 2, label: '2s', count: counts[2], accent: false },
-          { id: 1, label: '1s', count: counts[1], accent: false },
-        ] as Array<{ id: RunFilter; label: string; count: number; accent: boolean }>
-      ).map((pill) => {
-        const active = runFilter === pill.id;
-        return (
+  const lensBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className="inline-flex items-center gap-1 rounded-lg bg-parchment border border-sandstone p-0.5 overflow-x-auto no-scrollbar"
+        role="tablist"
+        aria-label="Wagon wheel analytical lenses"
+      >
+        {LENS_OPTIONS.map((opt) => (
           <button
-            key={String(pill.id)}
+            key={opt.id}
             type="button"
-            onClick={() => {
-              setRunFilter(pill.id);
-              setReplayNonce((n) => n + 1);
-            }}
-            className={`flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
-              active
-                ? pill.accent
-                  ? 'bg-terracotta text-white border-terracotta'
-                  : 'bg-charcoal text-parchment border-charcoal'
-                : pill.accent
-                  ? 'bg-parchment text-terracotta border-terracotta/40 hover:border-terracotta'
-                  : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
+            role="tab"
+            data-testid={`wagon-lens-${opt.id}`}
+            aria-selected={lens === opt.id}
+            onClick={() => switchLens(opt.id)}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors flex-shrink-0 ${
+              lens === opt.id ? 'bg-charcoal text-parchment' : 'text-taupe hover:text-charcoal'
             }`}
           >
-            <span>{pill.label}</span>
-            <span className={`font-mono text-[10px] tabular-nums ${active ? 'opacity-90' : 'text-taupe'}`}>
-              {pill.count}
-            </span>
+            {opt.label}
           </button>
-        );
-      })}
+        ))}
+      </div>
+
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setShowZoneRing((v) => !v)}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+            showZoneRing
+              ? 'bg-terracotta/12 text-terracotta border-terracotta/40'
+              : 'bg-parchment text-taupe border-sandstone hover:text-charcoal'
+          }`}
+        >
+          <PieChart className="w-3 h-3" />
+          Zones
+        </button>
+        <button
+          type="button"
+          onClick={() => setSlowMo((v) => !v)}
+          data-testid="wagon-slowmo"
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+            slowMo
+              ? 'bg-charcoal text-parchment border-charcoal'
+              : 'bg-parchment text-taupe border-sandstone hover:text-charcoal'
+          }`}
+        >
+          <Gauge className="w-3 h-3" />
+          0.5×
+        </button>
+        <button
+          type="button"
+          onClick={handleShare}
+          data-testid="wagon-share"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold border bg-parchment border-sandstone text-charcoal hover:border-terracotta hover:text-terracotta transition-colors"
+        >
+          <Share2 className="w-3 h-3" />
+          Share PNG
+        </button>
+      </div>
+    </div>
+  );
+
+  // Single-line dynamic sub-bar for the active lens (progressive disclosure!)
+  const lensSubBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2 min-h-[30px]">
+      {lens === 'live' && (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Filter shot lines by runs">
+          {(
+            [
+              { id: 'all', label: 'All', count: counts.all, accent: false },
+              { id: 6, label: '6s', count: counts[6], accent: true },
+              { id: 4, label: '4s', count: counts[4], accent: true },
+              { id: 3, label: '3s', count: counts[3], accent: false },
+              { id: 2, label: '2s', count: counts[2], accent: false },
+              { id: 1, label: '1s', count: counts[1], accent: false },
+            ] as Array<{ id: RunFilter; label: string; count: number; accent: boolean }>
+          ).map((pill) => {
+            const active = runFilter === pill.id;
+            return (
+              <button
+                key={String(pill.id)}
+                type="button"
+                onClick={() => {
+                  setRunFilter(pill.id);
+                  setReplayNonce((n) => n + 1);
+                }}
+                className={`flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                  active
+                    ? pill.accent
+                      ? 'bg-terracotta text-white border-terracotta'
+                      : 'bg-charcoal text-parchment border-charcoal'
+                    : pill.accent
+                      ? 'bg-parchment text-terracotta border-terracotta/40 hover:border-terracotta'
+                      : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
+                }`}
+              >
+                <span>{pill.label}</span>
+                <span className={`font-mono text-[10px] tabular-nums ${active ? 'opacity-90' : 'text-taupe'}`}>
+                  {pill.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {lens === 'players' && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <label className="inline-flex items-center gap-1.5 font-semibold text-taupe">
+            Batter
+            <select
+              value={selectedBatter}
+              onChange={(e) => {
+                setSelectedBatter(e.target.value);
+                setReplayNonce((n) => n + 1);
+              }}
+              className="rounded-lg bg-parchment border border-sandstone px-2 py-1 text-xs font-bold text-charcoal focus:outline-none focus:ring-2 focus:ring-terracotta"
+            >
+              <option value="ALL">All batters</option>
+              {batters.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-1.5 font-semibold text-taupe">
+            Bowler
+            <select
+              value={selectedBowler}
+              onChange={(e) => {
+                setSelectedBowler(e.target.value);
+                setReplayNonce((n) => n + 1);
+              }}
+              className="rounded-lg bg-parchment border border-sandstone px-2 py-1 text-xs font-bold text-charcoal focus:outline-none focus:ring-2 focus:ring-terracotta"
+            >
+              <option value="ALL">All bowlers</option>
+              {bowlers.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {hotspotZone && (
+            <span className="px-2 py-0.5 rounded-full bg-terracotta/15 border border-terracotta/30 text-terracotta font-bold">
+              Hotspot: {hotspotZone.label} ({hotspotZone.pct}% · {hotspotZone.runs}r)
+            </span>
+          )}
+        </div>
+      )}
+
+      {lens === 'pitch' && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {LENGTH_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setPitchFilter(opt.id);
+                setReplayNonce((n) => n + 1);
+              }}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                pitchFilter === opt.id
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+          <span className="inline-flex items-center gap-2.5 text-[10px] text-taupe ml-1 font-semibold">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-terracotta inline-block" />
+              4/6
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-charcoal border border-parchment inline-block" />
+              Wicket
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-pitch inline-block" />
+              Dot/1–3
+            </span>
+          </span>
+        </div>
+      )}
+
+      {lens === 'compare' && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {innings.length > 1 && (
+            <div className="inline-flex rounded-lg bg-parchment border border-sandstone p-0.5 font-bold">
+              <button
+                type="button"
+                onClick={() => setCompareMode('innings')}
+                className={`px-2 py-0.5 rounded ${
+                  compareMode === 'innings' ? 'bg-charcoal text-parchment' : 'text-taupe'
+                }`}
+              >
+                Innings
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareMode('players')}
+                className={`px-2 py-0.5 rounded ${
+                  compareMode === 'players' ? 'bg-charcoal text-parchment' : 'text-taupe'
+                }`}
+              >
+                Batters
+              </button>
+            </div>
+          )}
+
+          {compareMode === 'players' || innings.length <= 1 ? (
+            <>
+              <select
+                value={compareA || batters[0] || ''}
+                onChange={(e) => setCompareA(e.target.value)}
+                className="rounded-lg bg-parchment border-2 border-charcoal px-2 py-1 text-xs font-bold text-charcoal"
+              >
+                {batters.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <span className="font-bold text-taupe">vs</span>
+              <select
+                value={compareB || batters[1] || batters[0] || ''}
+                onChange={(e) => setCompareB(e.target.value)}
+                className="rounded-lg bg-parchment border-2 border-terracotta px-2 py-1 text-xs font-bold text-terracotta"
+              >
+                {batters.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <div className="flex items-center gap-3 font-bold">
+              <span className="inline-flex items-center gap-1.5 text-charcoal">
+                <span className="w-2.5 h-2.5 rounded-full bg-charcoal inline-block" />
+                {compareSets.labelA} ({compareSets.a.reduce((s, b) => s + b.runs, 0)}r)
+              </span>
+              <span className="text-taupe">vs</span>
+              <span className="inline-flex items-center gap-1.5 text-terracotta">
+                <span className="w-2.5 h-2.5 rounded-full bg-terracotta inline-block" />
+                {compareSets.labelB} ({compareSets.b.reduce((s, b) => s + b.runs, 0)}r)
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {mode === '3d' && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {CAMERA_OPTIONS.map((cam) => (
+            <button
+              key={cam.id}
+              type="button"
+              onClick={() => setCameraPreset(cam.id)}
+              className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                cameraPreset === cam.id
+                  ? 'bg-charcoal text-parchment border-charcoal'
+                  : 'bg-parchment text-taupe border-sandstone hover:text-charcoal'
+              }`}
+            >
+              {cam.label} view
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 
   const renderSvg = (maxWidthClass: string) => (
     <div
       className="w-full h-full overflow-auto flex items-center justify-center rounded-xl bg-parchment/70 border border-sandstone/70 p-3 cursor-grab active:cursor-grabbing"
-      onWheel={handleWheel}
+      onWheel={(e) => {
+        e.preventDefault();
+        if (e.deltaY < 0) zoomIn();
+        else zoomOut();
+      }}
       title="Scroll to zoom in or out"
     >
       <svg
-        viewBox="0 0 260 260"
+        viewBox="-24 -24 308 308"
         className={`w-full ${maxWidthClass} h-auto transition-transform duration-150 origin-center`}
         style={{ transform: `scale(${zoom})` }}
         role="img"
-        aria-label={`Wagon wheel showing ${visible2DShots.length} scoring shots, ${counts[4]} fours, and ${counts[6]} sixes`}
+        aria-label={`Wagon wheel showing ${counts.all} scoring shots`}
       >
         <circle cx="130" cy="130" r="118" fill="#2E6F40" fillOpacity="0.14" stroke="#2E6F40" strokeWidth="2.2" />
         <circle cx="130" cy="130" r="62" fill="#2E6F40" fillOpacity="0.12" stroke="#2E6F40" strokeWidth="1.2" strokeDasharray="4 4" />
-        <line x1="130" y1="12" x2="130" y2="248" stroke="#2E6F40" strokeOpacity="0.14" strokeWidth="0.8" />
-        <line x1="12" y1="130" x2="248" y2="130" stroke="#2E6F40" strokeOpacity="0.14" strokeWidth="0.8" />
         <rect x="123" y="106" width="14" height="48" rx="2.5" fill="#EBE3D5" stroke="#2E6F40" strokeWidth="1.1" />
 
-        {FIELD_LABELS.map((f) => {
-          const rad = ((f.angle - 90) * Math.PI) / 180;
-          const x = 130 + Math.cos(rad) * f.r;
-          const y = 130 + Math.sin(rad) * f.r;
-          return (
-            <text
-              key={f.label}
-              x={x}
-              y={y}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              fontSize="7"
-              fontWeight="600"
-              fill="#6B635B"
-              opacity="0.85"
-            >
-              {f.label}
-            </text>
-          );
-        })}
-
-        {visible2DShots.map((b, idx) => {
-          const baseAngle = ZONE_ANGLES[b.shotZone ?? 'cover'] ?? (idx * 37) % 360;
-          const jitter = ((b.seq * 13) % 18) - 9;
-          const rad = ((baseAngle + jitter - 90) * Math.PI) / 180;
-          const radius = b.runs >= 6 ? 114 : b.runs === 4 ? 108 : b.runs === 3 ? 90 : b.runs === 2 ? 72 : 52;
-          const x2 = 130 + Math.cos(rad) * radius;
-          const y2 = 130 + Math.sin(rad) * radius;
-          const isBoundary = b.runs >= 4;
-          const isHighlighted = activeBall?.seq === b.seq;
-
-          return (
-            <g key={b.seq}>
-              <line
-                x1="130"
-                y1="130"
-                x2={x2}
-                y2={y2}
-                stroke={isBoundary ? '#E05A2B' : '#2E6F40'}
-                strokeWidth={isHighlighted ? 3.2 : b.runs >= 6 ? 2.6 : b.runs === 4 ? 2 : 1.3}
-                strokeOpacity={isHighlighted ? 1 : isBoundary ? 0.92 : 0.65}
-              />
-              {(isBoundary || isHighlighted || runFilter !== 'all') && (
-                <circle
-                  cx={x2}
-                  cy={y2}
-                  r={isHighlighted ? 4.8 : b.runs >= 6 ? 4.2 : 3.2}
-                  fill={isBoundary ? '#E05A2B' : '#2E6F40'}
-                  stroke="#F7F3EB"
-                  strokeWidth="1.1"
+        {/* 8-wedge zone percentage labels */}
+        {showZoneRing &&
+          lens !== 'compare' &&
+          zoneAnalytics.zones.map((z) => {
+            if (z.runs === 0) return null;
+            const rad = ((z.midDeg - 90) * Math.PI) / 180;
+            const x = 130 + Math.cos(rad) * 136;
+            const y = 130 + Math.sin(rad) * 136;
+            const isHot = z.id === zoneAnalytics.hotspotId;
+            return (
+              <g key={z.id}>
+                <rect
+                  x={x - 24}
+                  y={y - 10}
+                  width="48"
+                  height="20"
+                  rx="6"
+                  fill={isHot ? '#E05A2B' : '#EBE3D5'}
+                  stroke={isHot ? '#C2481D' : '#D6CBB9'}
+                  strokeWidth="1"
                 />
-              )}
-              <title>{`${b.batter}: ${b.runs} run${b.runs === 1 ? '' : 's'} (${b.shotZone}) off ${b.bowler}`}</title>
-            </g>
-          );
-        })}
+                <text
+                  x={x}
+                  y={y - 1.5}
+                  textAnchor="middle"
+                  fontSize="6"
+                  fontWeight="700"
+                  fill={isHot ? '#FFFFFF' : '#1C1E21'}
+                >
+                  {z.label}
+                </text>
+                <text
+                  x={x}
+                  y={y + 6.5}
+                  textAnchor="middle"
+                  fontSize="5.8"
+                  fontWeight="700"
+                  fontFamily="ui-monospace, monospace"
+                  fill={isHot ? '#F7F3EB' : '#6B635B'}
+                >
+                  {z.pct}%
+                </text>
+              </g>
+            );
+          })}
+
+        {lens === 'compare' ? (
+          <>
+            {compareSets.a
+              .filter((b) => b.runs > 0 && b.extraType !== 'wd')
+              .map((b, idx) => {
+                const rad = (((ZONE_ANGLES[b.shotZone ?? 'cover'] ?? idx * 37) - 90) * Math.PI) / 180;
+                const r = b.runs >= 6 ? 114 : b.runs === 4 ? 106 : 68;
+                return (
+                  <line
+                    key={`ca-${b.seq}`}
+                    x1="130"
+                    y1="130"
+                    x2={130 + Math.cos(rad) * r}
+                    y2={130 + Math.sin(rad) * r}
+                    stroke="#1C1E21"
+                    strokeWidth={b.runs >= 4 ? 2.2 : 1.3}
+                    strokeOpacity="0.8"
+                  />
+                );
+              })}
+            {compareSets.b
+              .filter((b) => b.runs > 0 && b.extraType !== 'wd')
+              .map((b, idx) => {
+                const rad = (((ZONE_ANGLES[b.shotZone ?? 'cover'] ?? idx * 37) - 90) * Math.PI) / 180;
+                const r = b.runs >= 6 ? 114 : b.runs === 4 ? 106 : 68;
+                return (
+                  <line
+                    key={`cb-${b.seq}`}
+                    x1="130"
+                    y1="130"
+                    x2={130 + Math.cos(rad) * r}
+                    y2={130 + Math.sin(rad) * r}
+                    stroke="#E05A2B"
+                    strokeWidth={b.runs >= 4 ? 2.4 : 1.4}
+                    strokeOpacity="0.88"
+                  />
+                );
+              })}
+          </>
+        ) : (
+          visible2DShots.map((b, idx) => {
+            const baseAngle = ZONE_ANGLES[b.shotZone ?? 'cover'] ?? (idx * 37) % 360;
+            const jitter = ((b.seq * 13) % 18) - 9;
+            const rad = ((baseAngle + jitter - 90) * Math.PI) / 180;
+            const radius = b.runs >= 6 ? 114 : b.runs === 4 ? 108 : b.runs === 3 ? 90 : b.runs === 2 ? 72 : 52;
+            const x2 = 130 + Math.cos(rad) * radius;
+            const y2 = 130 + Math.sin(rad) * radius;
+            const isBoundary = b.runs >= 4;
+            return (
+              <g key={b.seq}>
+                <line
+                  x1="130"
+                  y1="130"
+                  x2={x2}
+                  y2={y2}
+                  stroke={isBoundary ? '#E05A2B' : '#2E6F40'}
+                  strokeWidth={b.runs >= 6 ? 2.6 : b.runs === 4 ? 2 : 1.3}
+                  strokeOpacity={isBoundary ? 0.92 : 0.65}
+                />
+                {isBoundary && <circle cx={x2} cy={y2} r={b.runs >= 6 ? 4.2 : 3.2} fill="#E05A2B" stroke="#F7F3EB" strokeWidth="1" />}
+              </g>
+            );
+          })
+        )}
       </svg>
     </div>
   );
@@ -270,75 +749,60 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
       >
         <LazyWagonWheel3D
           activeBall={activeBall}
-          allBalls={balls}
+          allBalls={filteredBalls}
+          compareBallsA={compareSets.a}
+          compareBallsB={compareSets.b}
+          lens={lens}
           cameraPreset={cameraPreset}
           runFilter={runFilter}
+          pitchFilter={pitchFilter}
           showCumulative={showCumulative}
+          showZoneRing={showZoneRing}
+          slowMo={slowMo}
           replayNonce={replayNonce}
+          onCanvasReady={handleCanvasReady}
           className={`h-full ${rounded ? 'rounded-xl border border-sandstone/80' : 'rounded-none border-0'}`}
         />
       </Suspense>
 
-      {/* Top-right honest disclosure badge */}
-      <div className="pointer-events-none absolute top-3 right-3 px-2.5 py-0.5 rounded bg-sand/90 backdrop-blur border border-sandstone text-[9px] font-bold uppercase tracking-wider text-taupe shadow-sm">
-        Illustrative Path
+      <div className="pointer-events-none absolute top-3 right-3 flex items-center gap-1.5">
+        {shareToast && (
+          <span className="px-2.5 py-0.5 rounded bg-pitch text-white text-[10px] font-bold shadow-sm">
+            {shareToast}
+          </span>
+        )}
+        <span className="px-2.5 py-0.5 rounded bg-sand/90 backdrop-blur border border-sandstone text-[9px] font-bold uppercase tracking-wider text-taupe shadow-sm">
+          Illustrative Path
+        </span>
       </div>
 
-      {/* Lower-left broadcast chyron */}
-      {activeBall && activeTrajectory && (
-        <div className="pointer-events-none absolute left-3 bottom-3 max-w-[82%] rounded-xl bg-sand/95 backdrop-blur border border-sandstone border-l-4 border-l-terracotta px-3.5 py-2.5 shadow-elevated">
-          <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-taupe">
-            OVER {activeBall.over}.{activeBall.ball} · INNINGS {activeBall.innings}
+      {/* Lower-left broadcast chyron with live Shastri / Bhogle / Razdan / Sidhu callout */}
+      {activeBall && activeTrajectory && lens !== 'compare' && (
+        <div className="pointer-events-none absolute left-3 bottom-3 max-w-[84%] sm:max-w-[440px] rounded-xl bg-sand/95 backdrop-blur border border-sandstone border-l-4 border-l-terracotta px-3.5 py-2.5 shadow-elevated">
+          <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-taupe">
+            <span>
+              OVER {activeBall.over}.{activeBall.ball} · INN {activeBall.innings}
+            </span>
+            {activeCall && (
+              <span className="px-1.5 py-0.2 rounded bg-parchment border border-sandstone text-[9px] text-terracotta">
+                {activeCall.speaker}
+              </span>
+            )}
           </div>
-          <div className="text-base font-display font-bold leading-tight mt-0.5">
+          <div className="text-base font-display font-bold leading-tight mt-0.5 flex items-baseline gap-2 flex-wrap">
             <span className={activeBall.wicket || activeBall.runs >= 4 ? 'text-terracotta' : 'text-pitch'}>
               {activeTrajectory.outcomeLabel}
             </span>
+            <span className="text-xs font-sans font-semibold text-charcoal">
+              {activeBall.bowler} to {activeBall.batter}
+            </span>
           </div>
-          <div className="text-xs text-taupe truncate">
-            {activeBall.bowler} to {activeBall.batter}
-            {activeBall.shotZone && activeBall.shotZone !== 'wide' ? ` · ${activeBall.shotZone}` : ''}
-          </div>
+          {activeCall && (
+            <p className="text-[11px] text-taupe mt-0.5 line-clamp-2 leading-snug">
+              {activeCall.text}
+            </p>
+          )}
         </div>
-      )}
-    </div>
-  );
-
-  const zoomControls = (
-    <div className="flex items-center gap-1">
-      <button
-        type="button"
-        onClick={zoomOut}
-        disabled={zoom <= MIN_ZOOM}
-        aria-label="Zoom out wagon wheel"
-        title="Zoom out"
-        className="p-1.5 rounded-lg bg-parchment border border-sandstone text-charcoal hover:border-terracotta disabled:opacity-40 transition-colors"
-      >
-        <ZoomOut className="w-3.5 h-3.5" />
-      </button>
-      <span className="font-mono text-[11px] font-semibold text-taupe tabular-nums min-w-[38px] text-center">
-        {Math.round(zoom * 100)}%
-      </span>
-      <button
-        type="button"
-        onClick={zoomIn}
-        disabled={zoom >= MAX_ZOOM}
-        aria-label="Zoom in wagon wheel"
-        title="Zoom in"
-        className="p-1.5 rounded-lg bg-parchment border border-sandstone text-charcoal hover:border-terracotta disabled:opacity-40 transition-colors"
-      >
-        <ZoomIn className="w-3.5 h-3.5" />
-      </button>
-      {zoom !== 1 && (
-        <button
-          type="button"
-          onClick={resetZoom}
-          aria-label="Reset wagon wheel zoom"
-          title="Reset zoom"
-          className="p-1.5 rounded-lg bg-parchment border border-sandstone text-taupe hover:text-charcoal hover:border-terracotta transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
       )}
     </div>
   );
@@ -375,38 +839,89 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
     </div>
   );
 
-  const ballStrip = lastSix.length > 0 && (
-    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-sandstone/70">
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-taupe flex-shrink-0">
-          Last 6:
-        </span>
-        {lastSix.map((b) => {
-          const isSelected = activeBall?.seq === b.seq;
-          const isHigh = b.wicket || b.runs >= 4;
-          return (
-            <button
-              key={b.seq}
-              type="button"
-              onClick={() => handleSelectBall(b.seq)}
-              title={`Over ${b.over}.${b.ball} · ${b.bowler} to ${b.batter}`}
-              className={`flex-shrink-0 min-w-[28px] h-7 px-2 rounded-full text-[11px] font-mono font-bold border transition-all ${
-                isSelected ? 'ring-2 ring-terracotta ring-offset-2 ring-offset-sand ' : ''
-              }${
-                isHigh
-                  ? 'bg-terracotta text-white border-terracotta'
-                  : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
-              }`}
-            >
-              {chipLabel(b)}
-            </button>
-          );
-        })}
-      </div>
+  const zoomControls = (
+    <div className="flex items-center gap-1">
+      <button type="button" onClick={zoomOut} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out wagon wheel" className="p-1.5 rounded-lg bg-parchment border border-sandstone text-charcoal hover:border-terracotta disabled:opacity-40">
+        <ZoomOut className="w-3.5 h-3.5" />
+      </button>
+      <span className="font-mono text-[11px] font-semibold text-taupe tabular-nums min-w-[38px] text-center">
+        {Math.round(zoom * 100)}%
+      </span>
+      <button type="button" onClick={zoomIn} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in wagon wheel" className="p-1.5 rounded-lg bg-parchment border border-sandstone text-charcoal hover:border-terracotta disabled:opacity-40">
+        <ZoomIn className="w-3.5 h-3.5" />
+      </button>
+      {zoom !== 1 && (
+        <button type="button" onClick={resetZoom} aria-label="Reset wagon wheel zoom" className="p-1.5 rounded-lg bg-parchment border border-sandstone text-taupe hover:text-charcoal">
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
 
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {mode === '3d' && (
-          <>
+  const bottomHud = (
+    <div className="space-y-2.5 pt-3 border-t border-sandstone/70">
+      {/* Play Innings Time-Lapse Scrubber */}
+      {balls.length > 0 && (
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleTogglePlayInnings}
+            data-testid="wagon-play-innings"
+            className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-terracotta hover:bg-burnt-orange text-white text-[11px] font-bold transition-colors"
+          >
+            {playingInnings ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            {playingInnings ? 'Pause' : 'Play Innings'}
+          </button>
+          <input
+            type="range"
+            min={1}
+            max={Math.max(1, balls.length)}
+            value={scrubIndex ?? balls.length}
+            onChange={(e) => {
+              setPlayingInnings(false);
+              setAutoFollow(false);
+              setScrubIndex(Number(e.target.value));
+            }}
+            aria-label="Innings replay scrubber"
+            className="flex-1 accent-[#E05A2B] h-1.5 cursor-pointer"
+          />
+          <span className="flex-shrink-0 font-mono text-[10px] font-bold text-taupe tabular-nums min-w-[66px] text-right">
+            Ball {scrubIndex ?? balls.length}/{balls.length}
+          </span>
+        </div>
+      )}
+
+      {/* Last 6 + Auto Live + Map density controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-taupe flex-shrink-0">
+            Last 6:
+          </span>
+          {lastSix.map((b) => {
+            const isSelected = activeBall?.seq === b.seq;
+            const isHigh = b.wicket || b.runs >= 4;
+            return (
+              <button
+                key={b.seq}
+                type="button"
+                onClick={() => handleSelectBall(b.seq)}
+                title={`Over ${b.over}.${b.ball} · ${b.bowler} to ${b.batter}`}
+                className={`flex-shrink-0 min-w-[28px] h-7 px-2 rounded-full text-[11px] font-mono font-bold border transition-all ${
+                  isSelected ? 'ring-2 ring-terracotta ring-offset-2 ring-offset-sand ' : ''
+                }${
+                  isHigh
+                    ? 'bg-terracotta text-white border-terracotta'
+                    : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
+                }`}
+              >
+                {chipLabel(b)}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {mode === '3d' && lens !== 'compare' && (
             <button
               type="button"
               onClick={() => {
@@ -422,28 +937,28 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
               <Layers className="w-3 h-3" />
               {showCumulative ? 'Map + Live Ball' : 'Live Ball Only'}
             </button>
-            <button
-              type="button"
-              onClick={() => setReplayNonce((n) => n + 1)}
-              aria-label="Replay delivery"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-parchment border border-sandstone hover:border-terracotta text-[10px] font-bold text-charcoal transition-colors"
-            >
-              <Play className="w-2.5 h-2.5 text-terracotta" />
-              Replay
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={handleToggleAuto}
-          className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-            autoFollow
-              ? 'bg-pitch/10 border-pitch/30 text-pitch'
-              : 'bg-parchment border-sandstone text-taupe hover:text-charcoal'
-          }`}
-        >
-          {autoFollow ? 'Auto · Live' : 'Follow Latest'}
-        </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setReplayNonce((n) => n + 1)}
+            aria-label="Replay delivery"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-parchment border border-sandstone hover:border-terracotta text-[10px] font-bold text-charcoal transition-colors"
+          >
+            <Play className="w-2.5 h-2.5 text-terracotta" />
+            Replay
+          </button>
+          <button
+            type="button"
+            onClick={handleResumeLive}
+            className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+              autoFollow && scrubIndex === null
+                ? 'bg-pitch/10 border-pitch/30 text-pitch'
+                : 'bg-parchment border-sandstone text-taupe hover:text-charcoal'
+            }`}
+          >
+            {autoFollow && scrubIndex === null ? 'Auto · Live' : 'Follow Latest'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -455,7 +970,6 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
         data-testid="wagon-wheel-card"
         className="scroll-mt-20 rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-3"
       >
-        {/* Top Row: Title, totals, mode toggle & full-screen trigger */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <h2 className="font-display text-lg font-bold text-charcoal">
@@ -487,45 +1001,17 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
           </div>
         </div>
 
-        {/* Filter & Camera Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {runFilterPills}
-          {mode === '3d' && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {CAMERA_OPTIONS.map((cam) => (
-                <button
-                  key={cam.id}
-                  type="button"
-                  onClick={() => setCameraPreset(cam.id)}
-                  className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-                    cameraPreset === cam.id
-                      ? 'bg-charcoal text-parchment border-charcoal'
-                      : 'bg-parchment text-taupe border-sandstone hover:text-charcoal'
-                  }`}
-                >
-                  {cam.label} view
-                </button>
-              ))}
-              <span className="hidden xl:inline text-[10px] text-taupe ml-1">
-                Drag to orbit · scroll to zoom
-              </span>
-            </div>
-          )}
-        </div>
+        {lensBar}
+        {lensSubBar}
 
-        {/* Full-Width Panoramic Stadium Viewport */}
         {mode === '3d'
-          ? render3DViewport('h-[400px] sm:h-[480px] lg:h-[520px]', true)
-          : (
-            <div className="h-[400px] sm:h-[480px]">
-              {renderSvg('max-w-[440px]')}
-            </div>
-          )}
+          ? render3DViewport('h-[420px] sm:h-[490px] lg:h-[530px]', true)
+          : <div className="h-[420px] sm:h-[480px]">{renderSvg('max-w-[460px]')}</div>}
 
-        {ballStrip}
+        {bottomHud}
       </section>
 
-      {/* TRUE FULL-SCREEN Stadium Modal (100vw × 100vh) */}
+      {/* True Full-Screen Edge-to-Edge Modal */}
       {isOpen && (
         <div
           className="fixed inset-0 z-50 w-screen h-screen bg-parchment flex flex-col"
@@ -533,57 +1019,38 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({ balls }) => {
           aria-modal="true"
           aria-label="Expanded Wagon Wheel"
         >
-          {/* Compact Top HUD Bar */}
-          <div className="px-4 sm:px-6 py-2.5 bg-sand/95 backdrop-blur border-b border-sandstone flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-            <div className="flex items-center gap-3 flex-wrap min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-bold text-charcoal">
-                Wagon Wheel · {mode === '3d' ? '3D Full Screen' : '2D Full Screen'}
-              </h2>
-              {runFilterPills}
+          <div className="px-4 sm:px-6 py-2.5 bg-sand/95 backdrop-blur border-b border-sandstone space-y-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3 flex-wrap">
+                <h2 className="font-display text-base sm:text-lg font-bold text-charcoal">
+                  Wagon Wheel · {mode === '3d' ? '3D Full Screen' : '2D Full Screen'}
+                </h2>
+                {lensBar}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {modeToggle}
+                {mode === '2d' && zoomControls}
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close wagon wheel popup"
+                  className="p-1.5 rounded-lg bg-parchment border border-sandstone text-charcoal hover:border-terracotta hover:text-terracotta"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {mode === '3d' &&
-                CAMERA_OPTIONS.map((cam) => (
-                  <button
-                    key={cam.id}
-                    type="button"
-                    onClick={() => setCameraPreset(cam.id)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-colors ${
-                      cameraPreset === cam.id
-                        ? 'bg-charcoal text-parchment border-charcoal'
-                        : 'bg-parchment text-taupe border-sandstone hover:text-charcoal'
-                    }`}
-                  >
-                    {cam.label}
-                  </button>
-                ))}
-              {modeToggle}
-              {mode === '2d' && zoomControls}
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                aria-label="Close wagon wheel popup"
-                className="p-1.5 rounded-lg bg-parchment border border-sandstone text-charcoal hover:border-terracotta hover:text-terracotta transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            {lensSubBar}
           </div>
 
-          {/* Edge-to-Edge Full Viewport Canvas */}
           <div className="flex-1 min-h-0 w-full">
             {mode === '3d'
               ? render3DViewport('h-full', false)
-              : (
-                <div className="w-full h-full p-4">
-                  {renderSvg('max-w-[680px]')}
-                </div>
-              )}
+              : <div className="w-full h-full p-4">{renderSvg('max-w-[700px]')}</div>}
           </div>
 
-          {/* Compact Bottom HUD Strip */}
           <div className="px-4 sm:px-6 pb-3 bg-sand/95 backdrop-blur border-t border-sandstone flex-shrink-0">
-            {ballStrip}
+            {bottomHud}
           </div>
         </div>
       )}
