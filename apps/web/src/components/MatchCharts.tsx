@@ -121,9 +121,9 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
     <section
       id="graphs"
       data-testid="match-charts"
-      className="scroll-mt-20 rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card"
+      className="scroll-mt-20 rounded-xl bg-grad-surface border border-sandstone overflow-hidden shadow-card"
     >
-      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex flex-wrap items-center justify-between gap-2">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone bg-grad-card-header flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {isTest ? (
             <BarChart3 className="w-4 h-4 text-terracotta flex-shrink-0" />

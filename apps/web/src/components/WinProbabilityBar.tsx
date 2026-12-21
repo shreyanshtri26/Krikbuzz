@@ -39,7 +39,7 @@ export const WinProbabilityBar: React.FC<WinProbabilityBarProps> = ({
         aria-label={`${teamAShort} win probability ${pctA}%`}
       >
         <div
-          className="h-full bg-pitch transition-all duration-500 ease-out"
+          className="h-full bg-grad-pitch transition-all duration-500 ease-out"
           style={{ width: `${pctA}%` }}
         />
       </div>

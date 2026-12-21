@@ -313,9 +313,10 @@ export default function App() {
   }, [filteredMatches, matches, activeMatchId, authModalOpen, jumpToSection]);
 
   return (
-    <div className="min-h-screen bg-parchment text-charcoal flex flex-col">
+    <div className="min-h-screen bg-parchment bg-grad-canvas text-charcoal flex flex-col">
       {/* Header Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-sand/95 backdrop-blur border-b border-sandstone">
+      <header className="sticky top-0 z-40 bg-grad-navbar backdrop-blur border-b border-sandstone shadow-[0_1px_10px_rgba(28,30,33,0.04)]">
+        <div className="h-[2.5px] w-full bg-grad-terracotta" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 group">
             <KrikbuzzLogo className="w-8 h-9 drop-shadow-sm" />
@@ -374,7 +375,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-lg bg-terracotta hover:bg-burnt-orange text-white text-xs font-bold transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-grad-terracotta bg-grad-terracotta-hover text-white text-xs font-bold shadow-sm transition-all"
               >
                 Sign in
               </button>
@@ -432,9 +433,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => jumpToSection('wagon-wheel')}
-            className="text-left rounded-xl bg-sand border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-colors group"
+            className="text-left rounded-xl bg-grad-surface border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-all group"
           >
-            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-terracotta group-hover:text-white transition-colors flex-shrink-0">
+            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-grad-terracotta group-hover:text-white group-hover:border-terracotta transition-all flex-shrink-0">
               <Box className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -445,9 +446,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => jumpToSection('graphs')}
-            className="text-left rounded-xl bg-sand border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-colors group"
+            className="text-left rounded-xl bg-grad-surface border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-all group"
           >
-            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-terracotta group-hover:text-white transition-colors flex-shrink-0">
+            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-grad-terracotta group-hover:text-white group-hover:border-terracotta transition-all flex-shrink-0">
               <TrendingUp className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -458,9 +459,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => jumpToSection('ask-match')}
-            className="text-left rounded-xl bg-sand border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-colors group"
+            className="text-left rounded-xl bg-grad-surface border border-sandstone hover:border-terracotta px-4 py-3 flex items-center gap-3 shadow-card transition-all group"
           >
-            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-terracotta group-hover:text-white transition-colors flex-shrink-0">
+            <span className="w-9 h-9 rounded-lg bg-parchment border border-sandstone flex items-center justify-center text-terracotta group-hover:bg-grad-terracotta group-hover:text-white group-hover:border-terracotta transition-all flex-shrink-0">
               <Sparkles className="w-4 h-4" />
             </span>
             <div className="min-w-0">
@@ -549,7 +550,8 @@ export default function App() {
         />
       </main>
 
-      <footer className="bg-sand border-t border-sandstone mt-8">
+      <footer className="bg-grad-footer border-t border-sandstone mt-8">
+        <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-terracotta/50 to-transparent" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-taupe">
           <span>Krikbuzz Live · Event-sourced match engine & grounded AI</span>
           <span className="font-mono">Sunlit Parchment & Terracotta Design System</span>

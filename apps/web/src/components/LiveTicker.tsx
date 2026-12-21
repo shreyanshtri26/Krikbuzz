@@ -68,7 +68,7 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
     fmt === 'ALL' ? allMatches.length : allMatches.filter((m) => m.format === fmt).length;
 
   return (
-    <div className="bg-sand border-b border-sandstone" role="region" aria-label="Live match ticker">
+    <div className="bg-grad-ticker border-b border-sandstone" role="region" aria-label="Live match ticker">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-2.5 pb-2">
         {/* Compact format tabs with counts synced with Hero filter */}
         <div className="flex items-center justify-between gap-3 mb-2">
@@ -83,10 +83,10 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onFormatChange(fmt)}
-                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition-colors border focus:outline-none focus:ring-2 focus:ring-terracotta ${
+                  className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all border focus:outline-none focus:ring-2 focus:ring-terracotta ${
                     active
-                      ? 'bg-terracotta text-white border-terracotta'
-                      : 'bg-parchment/80 text-charcoal border-sandstone hover:border-terracotta/60'
+                      ? 'bg-grad-terracotta text-white border-terracotta shadow-sm'
+                      : 'bg-parchment/85 text-charcoal border-sandstone hover:border-terracotta/60'
                   }`}
                 >
                   <span>{fmt}</span>

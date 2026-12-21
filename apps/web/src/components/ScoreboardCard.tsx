@@ -37,7 +37,7 @@ export const ScoreboardCard: React.FC<ScoreboardCardProps> = ({
   const lastTwelve = recentBalls.slice(-12);
 
   return (
-    <div className="rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card">
+    <div className="rounded-xl bg-grad-surface border border-sandstone p-4 sm:p-5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-pitch">

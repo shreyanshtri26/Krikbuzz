@@ -27,7 +27,7 @@ export const SectionNavTabs: React.FC<SectionNavTabsProps> = ({ activeSection, o
     <nav
       data-testid="section-nav-tabs"
       aria-label="Match centre sections"
-      className="sticky top-14 z-30 bg-parchment/95 backdrop-blur border-b border-sandstone"
+      className="sticky top-14 z-30 bg-grad-section-nav backdrop-blur border-b border-sandstone shadow-[0_1px_6px_rgba(28,30,33,0.03)]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar">
         {DEFAULT_TABS.map((tab) => {
@@ -43,7 +43,7 @@ export const SectionNavTabs: React.FC<SectionNavTabsProps> = ({ activeSection, o
             >
               {tab.label}
               {active && (
-                <span className="absolute left-2 right-2 bottom-0 h-0.5 bg-terracotta rounded-full" />
+                <span className="absolute left-2 right-2 bottom-0 h-[3px] bg-grad-terracotta rounded-full" />
               )}
             </button>
           );

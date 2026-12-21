@@ -53,10 +53,10 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
     <section
       id="commentary"
       data-testid="ball-feed"
-      className="scroll-mt-20 rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card"
+      className="scroll-mt-20 rounded-xl bg-grad-surface border border-sandstone overflow-hidden shadow-card"
     >
       {/* Two clean tabs: English (Shastri & Bhogle) | हिंदी (Razdan & Sidhu) */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex flex-wrap items-center justify-between gap-2.5">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone bg-grad-card-header flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <h2 className="font-display text-base font-bold text-charcoal">
@@ -85,8 +85,8 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
             aria-selected={lang === 'en'}
             data-testid="comm-tab-en"
             onClick={() => setLang('en')}
-            className={`px-3.5 py-1.5 rounded-md transition-colors ${
-              lang === 'en' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
+            className={`px-3.5 py-1.5 rounded-md transition-all ${
+              lang === 'en' ? 'bg-grad-terracotta text-white shadow-sm' : 'text-taupe hover:text-charcoal'
             }`}
           >
             English
@@ -97,8 +97,8 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
             aria-selected={lang === 'hi'}
             data-testid="comm-tab-hi"
             onClick={() => setLang('hi')}
-            className={`px-3.5 py-1.5 rounded-md transition-colors ${
-              lang === 'hi' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
+            className={`px-3.5 py-1.5 rounded-md transition-all ${
+              lang === 'hi' ? 'bg-grad-terracotta text-white shadow-sm' : 'text-taupe hover:text-charcoal'
             }`}
           >
             हिंदी

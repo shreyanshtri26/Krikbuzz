@@ -87,10 +87,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       aria-label="Fan Zone lounge"
     >
       {/* Distinctive stadium lounge header with subtle Terracotta accent bar */}
-      <div className="h-1 w-full bg-gradient-to-r from-terracotta via-burnt-orange to-charcoal/80" />
-      <div className="px-4 sm:px-5 py-3 border-b border-sandstone bg-gradient-to-r from-sand to-parchment/80 flex items-center justify-between gap-2">
+      <div className="h-1 w-full bg-grad-terracotta" />
+      <div className="px-4 sm:px-5 py-3 border-b border-sandstone bg-grad-card-header flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg bg-terracotta text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+          <span className="w-7 h-7 rounded-lg bg-grad-terracotta text-white flex items-center justify-center flex-shrink-0 shadow-sm">
             <MessageSquare className="w-3.5 h-3.5" />
           </span>
           <div className="min-w-0">
@@ -217,7 +217,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             <button
               type="button"
               onClick={onRequestAuth}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-charcoal hover:bg-terracotta text-parchment text-xs font-bold shadow-elevated transition-colors focus:outline-none focus:ring-2 focus:ring-terracotta"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-grad-charcoal hover:bg-grad-terracotta text-parchment text-xs font-bold shadow-elevated transition-all focus:outline-none focus:ring-2 focus:ring-terracotta"
             >
               <Lock className="w-3.5 h-3.5" />
               Sign in to unlock Fan Zone & Send
