@@ -437,6 +437,7 @@ export default function App() {
 
             <ChatPanel
               messages={chatMessages}
+              matchLabel={activeMatch ? `${activeMatch.teams.aShort} vs ${activeMatch.teams.bShort}` : undefined}
               isAuthenticated={isAuthenticated}
               onRequestAuth={() => setAuthModalOpen(true)}
               onSendMessage={handleSendChat}
