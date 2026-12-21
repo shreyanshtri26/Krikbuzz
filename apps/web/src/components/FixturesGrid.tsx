@@ -30,6 +30,8 @@ export const FixturesGrid: React.FC<FixturesGridProps> = ({
         {matches.map((m) => {
           const active = m.id === activeMatchId;
           const isLive = m.status === 'live';
+          const inn1 = m.inningsScores?.find((s) => s.innings === 1) ?? (m.score.innings === 1 ? m.score : undefined);
+          const inn2 = m.inningsScores?.find((s) => s.innings === 2) ?? (m.score.innings === 2 ? m.score : undefined);
 
           return (
             <button
@@ -57,7 +59,7 @@ export const FixturesGrid: React.FC<FixturesGridProps> = ({
                   </span>
                 ) : (
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
-                    {m.status}
+                    {m.status === 'completed' ? 'FINAL' : m.status}
                   </span>
                 )}
               </div>
@@ -71,16 +73,28 @@ export const FixturesGrid: React.FC<FixturesGridProps> = ({
                     {m.teams.a}
                   </span>
                   <span className="font-mono font-bold tabular-nums text-charcoal">
-                    {m.status === 'scheduled' ? '—' : `${m.score.runs}/${m.score.wickets}`}
+                    {m.status === 'scheduled' || !inn1 ? '—' : `${inn1.runs}/${inn1.wickets}`}
+                    {m.status !== 'scheduled' && inn1 && (
+                      <span className="ml-1 text-[10px] font-normal text-taupe">({inn1.overs})</span>
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="inline-flex items-center gap-2 font-medium text-taupe">
+                  <span className={`inline-flex items-center gap-2 ${inn2 ? 'font-bold text-charcoal' : 'font-medium text-taupe'}`}>
                     <TeamFlag code={m.teams.bShort} size="sm" />
                     {m.teams.b}
                   </span>
-                  <span className="font-mono text-xs tabular-nums text-taupe">
-                    {m.status === 'scheduled' ? 'TBD' : `${m.score.overs} ov`}
+                  <span className={`font-mono tabular-nums ${inn2 ? 'font-bold text-charcoal' : 'text-xs text-taupe'}`}>
+                    {inn2 ? (
+                      <>
+                        {`${inn2.runs}/${inn2.wickets}`}
+                        <span className="ml-1 text-[10px] font-normal text-taupe">({inn2.overs})</span>
+                      </>
+                    ) : m.status === 'scheduled' ? (
+                      'TBD'
+                    ) : (
+                      'Yet to bat'
+                    )}
                   </span>
                 </div>
               </div>

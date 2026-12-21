@@ -1,6 +1,6 @@
 import React from 'react';
 import { Radio, Sparkles, ArrowDownRight } from 'lucide-react';
-import type { MatchFormat, MatchSummary, ScoreSnapshot } from '../types';
+import type { MatchSummary, ScoreSnapshot } from '../types';
 import type { ConnectionState } from '../hooks/useMatchSocket';
 import { WinProbabilityBar } from './WinProbabilityBar';
 import { TeamFlag } from './TeamFlag';
@@ -9,25 +9,24 @@ interface HeroSectionProps {
   match: MatchSummary | null;
   liveScore: ScoreSnapshot | null;
   connection: ConnectionState;
-  formatFilter: MatchFormat;
-  onFormatChange: (fmt: MatchFormat) => void;
   onJumpToScorecard: () => void;
   onOpenAsk: () => void;
 }
-
-const FORMATS: MatchFormat[] = ['ALL', 'TEST', 'ODI', 'T20'];
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   match,
   liveScore,
   connection,
-  formatFilter,
-  onFormatChange,
   onJumpToScorecard,
   onOpenAsk,
 }) => {
   const score = liveScore ?? match?.score;
   const runRate = score?.runRate ?? 0;
+  const inn1 = match?.inningsScores?.find((s) => s.innings === 1);
+  const isSecondInnings = score?.innings === 2;
+  const activeTeamName = match ? (isSecondInnings ? match.teams.b : match.teams.a) : '';
+  const activeTeamShort = match ? (isSecondInnings ? match.teams.bShort : match.teams.aShort) : '';
+  const oppTeamShort = match ? (isSecondInnings ? match.teams.aShort : match.teams.bShort) : '';
   // Simple heuristic win probability strictly rendered with Pitch Green (#2E6F40)
   const teamAProb = Math.min(82, Math.max(24, Math.round(52 + (runRate - 7.5) * 4.5 - (score?.wickets ?? 0) * 3)));
 
@@ -79,29 +78,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </p>
             </div>
 
-            {/* Quick Format Filters */}
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Match format filters">
-              {FORMATS.map((fmt) => {
-                const active = formatFilter === fmt;
-                return (
-                  <button
-                    key={fmt}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => onFormatChange(fmt)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide transition-all border focus:outline-none focus:ring-2 focus:ring-terracotta ${
-                      active
-                        ? 'bg-grad-terracotta text-white border-terracotta shadow-sm'
-                        : 'bg-grad-surface text-charcoal border-sandstone hover:border-terracotta/60'
-                    }`}
-                  >
-                    {fmt}
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Primary CTA Buttons */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
@@ -144,17 +120,34 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                       <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
                       LIVE
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-taupe">
+                      FINAL
+                    </span>
+                  )}
                 </div>
+
+                {isSecondInnings && inn1 && (
+                  <div className="flex items-center justify-between text-xs bg-parchment border border-sandstone/80 rounded-lg px-3 py-1.5 mb-3">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-taupe">
+                      <TeamFlag code={match.teams.aShort} size="xs" />
+                      1st Inn · {match.teams.aShort}
+                    </span>
+                    <span className="font-mono font-bold tabular-nums text-charcoal">
+                      {inn1.runs}/{inn1.wickets}
+                      <span className="ml-1 text-[11px] font-normal text-taupe">({inn1.overs} ov)</span>
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex items-baseline justify-between gap-4">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-terracotta">
-                      Batting Now
+                      {match.status === 'completed' ? '2nd Innings' : 'Batting Now'}
                     </div>
                     <div className="font-display text-2xl font-bold text-charcoal mt-0.5 flex items-center gap-2">
-                      <TeamFlag code={match.teams.aShort} size="md" />
-                      <span>{match.teams.a}</span>
+                      <TeamFlag code={activeTeamShort} size="md" />
+                      <span>{activeTeamName}</span>
                     </div>
                   </div>
                   <div className="text-right">
@@ -191,8 +184,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                       Opposition
                     </div>
                     <div className="font-mono text-sm sm:text-base font-bold text-charcoal truncate flex items-center gap-1.5">
-                      <TeamFlag code={match.teams.bShort} size="xs" />
-                      <span>{match.teams.bShort}</span>
+                      <TeamFlag code={oppTeamShort} size="xs" />
+                      <span>{oppTeamShort}</span>
                     </div>
                   </div>
                 </div>

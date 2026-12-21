@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
   formatBallWire,
+  getAllInningsScores,
   getBallsSince,
   getMatchById,
   getOverStatus,
@@ -18,7 +19,7 @@ export const matchesRouter = Router();
 
 matchesRouter.get('/matches', async (_req, res, next) => {
   try {
-    const rows = await listMatches();
+    const [rows, inningsMap] = await Promise.all([listMatches(), getAllInningsScores()]);
     const enriched = await Promise.all(
       rows.map(async (m) => {
         const cached = await getScoreboardCache<ScoreSnapshot>(m.id);
@@ -37,6 +38,7 @@ matchesRouter.get('/matches', async (_req, res, next) => {
           status: m.status,
           sessionNote: m.session_note,
           score: cached ?? m.score_snapshot,
+          inningsScores: inningsMap.get(m.id) ?? [],
           nextSeq: m.next_seq,
         };
       }),

@@ -405,8 +405,6 @@ export default function App() {
         match={activeMatch}
         liveScore={liveScore}
         connection={connection}
-        formatFilter={formatFilter}
-        onFormatChange={setFormatFilter}
         onJumpToScorecard={() => jumpToSection('scorecard')}
         onOpenAsk={() => jumpToSection('ask-match')}
       />
