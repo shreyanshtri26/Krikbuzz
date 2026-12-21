@@ -137,14 +137,27 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
             {lastSix.length === 0 ? (
               <span className="text-xs text-taupe">—</span>
             ) : (
-              lastSix.map((b) => (
-                <span
-                  key={b.seq}
-                  className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-[11px] font-mono font-bold border tabular-nums ${pillClass(b)}`}
-                >
-                  {pillText(b)}
-                </span>
-              ))
+              lastSix.map((b, idx) => {
+                const prev = idx > 0 ? lastSix[idx - 1] : null;
+                const isNewOver = prev !== null && (prev.over !== b.over || prev.innings !== b.innings);
+                return (
+                  <React.Fragment key={b.seq}>
+                    {isNewOver && (
+                      <span
+                        aria-hidden="true"
+                        className="text-taupe font-mono font-bold text-sm leading-none px-0.5 select-none flex-shrink-0"
+                      >
+                        |
+                      </span>
+                    )}
+                    <span
+                      className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-[11px] font-mono font-bold border tabular-nums ${pillClass(b)}`}
+                    >
+                      {pillText(b)}
+                    </span>
+                  </React.Fragment>
+                );
+              })
             )}
           </div>
 
