@@ -152,9 +152,8 @@ export default function App() {
       void loadMyPredictions(activeMatchId);
     },
     onOverStatus: (info) => {
-      if (info.status === 'locked') {
-        setOverWindow({ innings: info.innings, over: info.over, status: 'locked' });
-      } else if (info.status === 'completed') {
+      if (info.status === 'locked' || info.status === 'completed') {
+        // Advance immediately to the next open upcoming over so fans can always predict
         setOverWindow({ innings: info.innings, over: info.over + 1, status: 'open' });
       } else {
         setOverWindow({ innings: info.innings, over: info.over, status: 'open' });

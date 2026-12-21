@@ -105,6 +105,13 @@ matchesRouter.get('/matches/:id/scorecard', async (req, res, next) => {
     const currentInnings = currentScore?.innings ?? 1;
     const currentOver = overOf(currentScore?.legalBalls ?? 0);
     const currentOverStatus = await getOverStatus(matchId, currentInnings, currentOver);
+    const targetOver = currentOverStatus === 'locked' || currentOverStatus === 'completed'
+      ? currentOver + 1
+      : currentOver;
+    const targetOverStatus =
+      targetOver === currentOver
+        ? (currentOverStatus ?? 'open')
+        : ((await getOverStatus(matchId, currentInnings, targetOver)) ?? 'open');
 
     res.json({
       match: {
@@ -129,8 +136,8 @@ matchesRouter.get('/matches/:id/scorecard', async (req, res, next) => {
       summaries,
       predictionWindow: {
         innings: currentInnings,
-        over: currentOverStatus === 'open' ? currentOver : currentOver + 1,
-        status: currentOverStatus ?? 'open',
+        over: targetOver,
+        status: targetOverStatus,
       },
     });
   } catch (err) {
