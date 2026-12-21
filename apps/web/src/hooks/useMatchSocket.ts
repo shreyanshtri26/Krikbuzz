@@ -203,6 +203,8 @@ export function useMatchSocket(matchId: string, callbacks: MatchSocketCallbacks)
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    // Hydrate current balls immediately via REST so graphs & Wagon Wheel never wait on WS handshake
+    void fillGap(0);
     connect();
     // Silence unused warning for restored if user wonders why fresh load starts at 0
     void restored;
