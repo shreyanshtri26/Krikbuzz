@@ -29,6 +29,7 @@ import { AuthModal } from './components/AuthModal';
 import { WagonWheel } from './components/WagonWheel';
 import { FixturesGrid } from './components/FixturesGrid';
 import { KrikbuzzLogo } from './components/KrikbuzzLogo';
+import { MatchCharts } from './components/MatchCharts';
 
 export default function App() {
   const { token, user, saveSession, logout, isAuthenticated } = useAuth();
@@ -400,6 +401,8 @@ export default function App() {
             />
 
             <InningsSummary summaries={summaries} />
+
+            <MatchCharts match={activeMatch} balls={balls} />
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
               <div className="md:col-span-6">

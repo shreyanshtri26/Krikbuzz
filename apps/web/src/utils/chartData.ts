@@ -1,4 +1,11 @@
-import type { BallEvent } from '../types';
+export interface ChartBallInput {
+  innings: number;
+  over: number;
+  runs: number;
+  extras: number;
+  isLegal: boolean;
+  wicket: boolean;
+}
 
 export interface OverBucketPoint {
   over: number;
@@ -28,7 +35,7 @@ export interface DualInningsChartData {
  * - Wicket markers per over
  */
 export function buildMatchChartData(
-  balls: BallEvent[],
+  balls: ChartBallInput[],
   sessionNote?: string | null,
 ): DualInningsChartData {
   const aggregate = (innings: number): OverBucketPoint[] => {
