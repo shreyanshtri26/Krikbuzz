@@ -4,7 +4,7 @@ import { publish } from '../infra/bus.js';
 import { cacheBallAfterCommit, getLastPublishedSeq, setScoreboardCache } from '../infra/cache.js';
 import { xadd, STREAM_BALLS } from '../infra/queue.js';
 import { createLeaderLock } from '../infra/lock.js';
-import { getBallsSince, formatBallWire, getMatchById } from '../infra/repos/balls.js';
+import { getBallsSince, formatBallWire, getMatchById, listMatches } from '../infra/repos/balls.js';
 import { applyBall, initialScoreState, type ScoreSnapshot } from '../domain/scoreboard.js';
 import { overOf, ballInOverOf, type ExtraType } from '../domain/overs.js';
 
@@ -348,11 +348,21 @@ export function startSimulatorWorker(): () => Promise<void> {
 
     if (!config.simulatorEnabled) return;
 
+    let roundRobinIdx = 0;
     const tick = async () => {
       if (stopped) return;
       if (isLeader) {
         try {
-          await simulateOneBall(config.demoMatchId);
+          // Rotate across ALL active live matches that are NOT on a break (e.g., skip TEA BREAK)
+          const matches = await listMatches();
+          const activeIds = matches
+            .filter((m) => m.status === 'live' && !m.session_note)
+            .map((m) => m.id);
+          if (activeIds.length > 0) {
+            const targetId = activeIds[roundRobinIdx % activeIds.length];
+            roundRobinIdx += 1;
+            await simulateOneBall(targetId);
+          }
         } catch (err) {
           console.warn('[simulator] tick failed (retrying):', (err as Error).message);
         }
