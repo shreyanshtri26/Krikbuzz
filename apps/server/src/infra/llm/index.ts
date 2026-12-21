@@ -168,7 +168,7 @@ export async function generateCommentaryLine(
         content: `Ball: ${JSON.stringify(ballJson)}\nScore: ${JSON.stringify(scoreJson)}`,
       },
     ],
-    { temperature: 0.2, maxTokens: 60 },
+    { temperature: 0.2, maxTokens: 200 },
   );
 
   if (!raw) return null;
@@ -202,7 +202,7 @@ export async function moderateMessage(text: string): Promise<ModerationResult> {
       },
       { role: 'user', content: text },
     ],
-    { temperature: 0, maxTokens: 40, timeoutMs: 1500 },
+    { temperature: 0, maxTokens: 160, timeoutMs: 2500 },
   );
 
   if (!verdict) {
@@ -312,7 +312,7 @@ export async function answerMatchQuestion(matchId: string, question: string): Pr
         content: `Question: ${question}\nTool output: ${JSON.stringify(toolResults)}`,
       },
     ],
-    { temperature: 0, maxTokens: 120 },
+    { temperature: 0, maxTokens: 300 },
   );
 
   if (llmAnswer) {
