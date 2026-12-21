@@ -18,12 +18,14 @@
     "test:integration": "tsx test/integration/live.ts"
   },
   "dependencies": {
+    "@neon/functions": "^0.11.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "cross-env": "^7.0.3",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
+    "hono": "^4.13.27",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1",
