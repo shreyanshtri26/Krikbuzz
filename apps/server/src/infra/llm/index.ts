@@ -50,6 +50,11 @@ async function callProviderChat(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
   opts: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
 ): Promise<string | null> {
+  if (config.llmProvider === 'bedrock') {
+    console.warn('[llm] bedrock provider is not implemented; falling back to grounded deterministic output');
+    return null;
+  }
+
   if (!config.llmApiKey || !llmBreaker.canRequest()) {
     return null;
   }
