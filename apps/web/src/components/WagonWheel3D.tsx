@@ -31,9 +31,11 @@ interface WagonWheel3DProps {
 }
 
 const CAMERA_PRESETS: Record<CameraPreset, { radius: number; elev: number; azim: number; lookAt: [number, number, number] }> = {
-  side: { radius: 62, elev: 0.44, azim: 1.05, lookAt: [0, 1.5, 0] },
+  side: { radius: 62, elev: 0.44, azim: Math.PI - 1.05, lookAt: [0, 1.5, 0] },
   bowler: { radius: 34, elev: 0.28, azim: Math.PI, lookAt: [0, 1.0, 5] },
-  overhead: { radius: 102, elev: 1.48, azim: 0.01, lookAt: [0, 0, 0] },
+  // Classic TV broadcast overhead angle behind the bowler looking at the batter:
+  // Batter stands at the far crease facing the camera -> OFF-SIDE on LEFT, LEG-SIDE on RIGHT!
+  overhead: { radius: 80, elev: 1.04, azim: Math.PI, lookAt: [0, 0, 2] },
 };
 
 function createMowedTurfTexture(): THREE.CanvasTexture {
@@ -450,12 +452,14 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       return mesh;
     };
 
-    // Subtle OFF SIDE (right/east) & LEG SIDE (left/west) badges near outer perimeter
-    const offSideBadge = createFieldTextPlane('OFF SIDE', 11.5, 2.8, '#F7F3EB', 0.34);
+    // Subtle OFF-SIDE (left on TV broadcast camera) & LEG-SIDE (right on TV broadcast camera) turf badges
+    const offSideBadge = createFieldTextPlane('OFF-SIDE', 12.2, 3.0, '#F7F3EB', 0.42);
+    offSideBadge.rotation.z = Math.PI; // readable left-to-right from bowler / TV overhead camera
     offSideBadge.position.set(22.5, 0.05, 0);
     spokesGroup.add(offSideBadge);
 
-    const legSideBadge = createFieldTextPlane('LEG SIDE', 11.5, 2.8, '#F7F3EB', 0.34);
+    const legSideBadge = createFieldTextPlane('LEG-SIDE', 12.2, 3.0, '#F7F3EB', 0.42);
+    legSideBadge.rotation.z = Math.PI;
     legSideBadge.position.set(-22.5, 0.05, 0);
     spokesGroup.add(legSideBadge);
 
