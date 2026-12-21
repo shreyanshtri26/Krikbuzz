@@ -131,6 +131,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
   const [autoFollow, setAutoFollow] = useState(true);
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [showChyron, setShowChyron] = useState(true);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -815,33 +816,59 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
         </span>
       </div>
 
-      {/* Lower-left broadcast chyron with live Shastri / Bhogle / Razdan / Sidhu callout */}
+      {/* Lower-left broadcast chyron with live Shastri / Bhogle / Razdan / Sidhu callout + dismiss X */}
       {activeBall && activeTrajectory && lens !== 'compare' && (
-        <div className="pointer-events-none absolute left-3 bottom-3 max-w-[84%] sm:max-w-[440px] rounded-xl bg-sand/95 backdrop-blur border border-sandstone border-l-4 border-l-terracotta px-3.5 py-2.5 shadow-elevated">
-          <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-taupe">
-            <span>
-              OVER {activeBall.over}.{activeBall.ball} · INN {activeBall.innings}
-            </span>
-            {activeCall && (
-              <span className="px-1.5 py-0.2 rounded bg-parchment border border-sandstone text-[9px] text-terracotta">
-                {activeCall.speaker}
+        showChyron ? (
+          <div
+            data-testid="wagon-chyron"
+            className="pointer-events-auto absolute left-3 bottom-3 max-w-[84%] sm:max-w-[440px] rounded-xl bg-sand/95 backdrop-blur border border-sandstone border-l-4 border-l-terracotta px-3.5 py-2.5 shadow-elevated"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-taupe">
+                <span>
+                  OVER {activeBall.over}.{activeBall.ball} · INN {activeBall.innings}
+                </span>
+                {activeCall && (
+                  <span className="px-1.5 py-0.5 rounded bg-parchment border border-sandstone text-[9px] text-terracotta">
+                    {activeCall.speaker}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid="wagon-chyron-close"
+                aria-label="Hide ball callout"
+                title="Hide callout"
+                onClick={() => setShowChyron(false)}
+                className="p-0.5 rounded text-taupe hover:text-charcoal hover:bg-parchment transition-colors flex-shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="text-base font-display font-bold leading-tight mt-0.5 flex items-baseline gap-2 flex-wrap">
+              <span className={activeBall.wicket || activeBall.runs >= 4 ? 'text-terracotta' : 'text-pitch'}>
+                {activeTrajectory.outcomeLabel}
               </span>
+              <span className="text-xs font-sans font-semibold text-charcoal">
+                {activeBall.bowler} to {activeBall.batter}
+              </span>
+            </div>
+            {activeCall && (
+              <p className="text-[11px] text-taupe mt-0.5 line-clamp-2 leading-snug">
+                {activeCall.text}
+              </p>
             )}
           </div>
-          <div className="text-base font-display font-bold leading-tight mt-0.5 flex items-baseline gap-2 flex-wrap">
-            <span className={activeBall.wicket || activeBall.runs >= 4 ? 'text-terracotta' : 'text-pitch'}>
-              {activeTrajectory.outcomeLabel}
-            </span>
-            <span className="text-xs font-sans font-semibold text-charcoal">
-              {activeBall.bowler} to {activeBall.batter}
-            </span>
-          </div>
-          {activeCall && (
-            <p className="text-[11px] text-taupe mt-0.5 line-clamp-2 leading-snug">
-              {activeCall.text}
-            </p>
-          )}
-        </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="wagon-chyron-restore"
+            onClick={() => setShowChyron(true)}
+            className="pointer-events-auto absolute left-3 bottom-3 px-2.5 py-1 rounded-full bg-sand/95 backdrop-blur border border-sandstone text-[10px] font-bold text-charcoal hover:border-terracotta hover:text-terracotta shadow-card transition-colors"
+          >
+            Show call ({activeBall.over}.{activeBall.ball})
+          </button>
+        )
       )}
     </div>
   );
