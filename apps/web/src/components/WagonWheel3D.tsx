@@ -83,9 +83,37 @@ function createBoardTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
-  tex.repeat.set(6, 1);
+  tex.repeat.set(-6, 1); // negative X repeat fixes BackSide mirror so KRIKBUZZ LIVE reads left-to-right
+  tex.offset.x = 1;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createPitchLabelSprite(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 44;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(235, 227, 213, 0.92)';
+    ctx.strokeStyle = '#D6CBB9';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(4, 4, 152, 36, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1C1E21';
+    ctx.font = 'bold 20px ui-monospace, monospace';
+    ctx.fillText(text, 80, 23);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(3.2, 0.9, 1);
+  return sprite;
 }
 
 function createZoneLabelSprite(label: string, runs: number, pct: number, isHotspot: boolean): THREE.Sprite {
@@ -447,42 +475,27 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
         for (const hb of s.compareBallsB.filter((b) => b.runs > 0 && b.extraType !== 'wd').slice(-70)) {
           drawArc(hb, '#E05A2B', 0.85, hb.runs >= 4);
         }
-      } else if (s.showCumulative) {
-        // 2. Cumulative 6 / 4 / 3 / 2 / 1 shot arcs
+      // 2. Cumulative 6 / 4 / 3 / 2 / 1 shot arcs (hidden in Pitch Map so heatmap stays ultra-clean!)
+      } else if (s.showCumulative && s.lens !== 'pitch') {
         const hist = s.allBalls
           .filter((b) => {
             if (b.runs <= 0 || !b.shotZone || b.shotZone === 'wide') return false;
             if (b.seq === s.activeBall?.seq && s.lens === 'live') return false;
             if (s.runFilter !== 'all' && b.runs !== s.runFilter) return false;
-            if (s.lens === 'pitch' && s.pitchFilter !== 'all' && pitchLengthOfBall(b) !== s.pitchFilter) return false;
             return true;
           })
           .slice(-90);
 
         for (const hb of hist) {
           const baseAlpha =
-            s.lens === 'pitch'
-              ? 0.25
-              : hb.runs >= 6
-                ? 0.85
-                : hb.runs === 4
-                  ? 0.70
-                  : hb.runs === 3
-                    ? 0.62
-                    : hb.runs === 2
-                      ? 0.50
-                      : 0.38;
+            hb.runs >= 6 ? 0.85 : hb.runs === 4 ? 0.70 : hb.runs === 3 ? 0.62 : hb.runs === 2 ? 0.50 : 0.38;
           drawArc(hb, undefined, s.runFilter !== 'all' ? Math.min(0.95, baseAlpha + 0.16) : baseAlpha, hb.runs >= 4 || s.runFilter !== 'all');
         }
       }
 
-      // 3. 8-Wedge Zone % floating labels around the boundary rope
-      if (s.showZoneRing && s.lens !== 'compare') {
-        const zoneBalls =
-          s.lens === 'pitch' && s.pitchFilter !== 'all'
-            ? s.allBalls.filter((b) => pitchLengthOfBall(b) === s.pitchFilter)
-            : s.allBalls;
-        const { zones, hotspotId } = computeEightZoneStats(zoneBalls);
+      // 3. 8-Wedge Zone % floating labels around the boundary rope (Live & Players lenses only)
+      if (s.showZoneRing && s.lens !== 'compare' && s.lens !== 'pitch') {
+        const { zones, hotspotId } = computeEightZoneStats(s.allBalls);
         for (const z of zones) {
           if (z.runs === 0) continue;
           const rad = (z.midDeg * Math.PI) / 180;
@@ -492,26 +505,53 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
         }
       }
 
-      // 4. Pitch-Map Bounce Heatmap dots on the #EBE3D5 22-yard pitch strip
+      // 4. Pitch-Map Bounce Heatmap: clean shaded length bands + spread-out bounce dots + side labels
       if (s.lens === 'pitch') {
+        const bands: Array<{ label: string; zMin: number; zMax: number; tint: string }> = [
+          { label: 'SHORT', zMin: 1.8, zMax: 3.8, tint: '#6B635B' },
+          { label: 'GOOD', zMin: 3.8, zMax: 4.6, tint: '#2E6F40' },
+          { label: 'FULL', zMin: 4.6, zMax: 5.4, tint: '#E05A2B' },
+          { label: 'YORKER', zMin: 5.4, zMax: 9.0, tint: '#1C1E21' },
+        ];
+        for (const band of bands) {
+          const depth = band.zMax - band.zMin;
+          const midZ = (band.zMin + band.zMax) / 2;
+          const plane = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.15, depth),
+            new THREE.MeshBasicMaterial({ color: band.tint, transparent: true, opacity: 0.14 }),
+          );
+          plane.rotation.x = -Math.PI / 2;
+          plane.position.set(0, 0.04, midZ);
+          heatmapGroup.add(plane);
+
+          const lbl = createPitchLabelSprite(band.label);
+          lbl.position.set(-3.4, 0.45, midZ);
+          heatmapGroup.add(lbl);
+        }
+
         const pBalls = s.allBalls.filter((b) =>
           s.pitchFilter === 'all' ? true : pitchLengthOfBall(b) === s.pitchFilter,
         );
         for (const pb of pBalls.slice(-120)) {
           const tr = buildDeliveryTrajectory(pb);
+          // Slight horizontal line spread based on deterministic hash so dots form a real heatmap cluster
+          const xSpread = pb.extraType === 'wd' ? tr.bounce.x : ((((pb.seq * 37) % 100) / 100) - 0.5) * 2.1;
+          const zJitter = ((((pb.seq * 23) % 100) / 100) - 0.5) * 0.45;
+          const bx = Math.max(-1.45, Math.min(1.45, xSpread));
+          const bz = Math.max(2.0, Math.min(8.8, tr.bounce.z + zJitter));
+
           const color = pb.wicket ? '#1C1E21' : pb.runs >= 4 ? '#E05A2B' : '#2E6F40';
-          const dotGeo = new THREE.CylinderGeometry(pb.wicket ? 0.24 : 0.16, pb.wicket ? 0.24 : 0.16, 0.08, 12);
-          const dotMat = new THREE.MeshBasicMaterial({ color });
-          const dot = new THREE.Mesh(dotGeo, dotMat);
-          dot.position.set(tr.bounce.x, 0.09, tr.bounce.z);
+          const dotGeo = new THREE.CylinderGeometry(pb.wicket ? 0.25 : 0.18, pb.wicket ? 0.25 : 0.18, 0.09, 14);
+          const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color }));
+          dot.position.set(bx, 0.1, bz);
           heatmapGroup.add(dot);
           if (pb.wicket) {
             const halo = new THREE.Mesh(
-              new THREE.RingGeometry(0.28, 0.39, 16),
+              new THREE.RingGeometry(0.28, 0.41, 16),
               new THREE.MeshBasicMaterial({ color: '#F7F3EB', side: THREE.DoubleSide }),
             );
             halo.rotation.x = -Math.PI / 2;
-            halo.position.set(tr.bounce.x, 0.11, tr.bounce.z);
+            halo.position.set(bx, 0.12, bz);
             heatmapGroup.add(halo);
           }
         }

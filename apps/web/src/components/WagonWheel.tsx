@@ -498,8 +498,19 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
               {opt.label}
             </button>
           ))}
-          <span className="text-[10px] text-taupe ml-1 font-mono">
-            ● 4/6 · ● W · ● Dot/1–3
+          <span className="inline-flex items-center gap-2.5 text-[10px] text-taupe ml-1 font-semibold">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-terracotta inline-block" />
+              4/6
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-charcoal border border-parchment inline-block" />
+              Wicket
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-pitch inline-block" />
+              Dot/1–3
+            </span>
           </span>
         </div>
       )}

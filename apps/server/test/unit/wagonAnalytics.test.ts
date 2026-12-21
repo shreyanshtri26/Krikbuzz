@@ -28,7 +28,8 @@ describe('wagonAnalytics', () => {
     expect(wedgeIndexForDeg(0)).toBe(0); // Straight
     expect(wedgeIndexForDeg(355)).toBe(0); // Straight
     expect(wedgeIndexForDeg(85)).toBe(2); // Covers
-    expect(wedgeIndexForDeg(285)).toBe(7); // Mid-wicket
+    expect(wedgeIndexForDeg(285)).toBe(6); // Sq. Leg (247.5..292.5)
+    expect(wedgeIndexForDeg(305)).toBe(7); // Mid-wicket (292.5..337.5)
   });
 
   it('computes 8-zone run percentages and identifies hotspot', () => {
