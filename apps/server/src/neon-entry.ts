@@ -11,6 +11,7 @@ import { createFanUser, findUserByEmail, findUserById } from './infra/repos/user
 import {
   formatBallWire,
   getBallsSince,
+  getAllInningsScores,
   getMatchById,
   getOverStatus,
   listMatches,
@@ -495,7 +496,7 @@ app.get('/api/auth/me', async (c) => {
 
 // ---- Matches ----
 app.get('/api/matches', async (c) => {
-  const rows = await listMatches();
+  const [rows, inningsMap] = await Promise.all([listMatches(), getAllInningsScores()]);
   c.header('Cache-Control', 'public, max-age=1');
   return c.json(
     rows.map((m) => ({
@@ -508,6 +509,7 @@ app.get('/api/matches', async (c) => {
       status: m.status,
       sessionNote: m.session_note,
       score: m.score_snapshot,
+      inningsScores: inningsMap.get(m.id) ?? [],
       nextSeq: m.next_seq,
     })),
   );

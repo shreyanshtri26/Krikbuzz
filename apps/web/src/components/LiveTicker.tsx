@@ -149,13 +149,15 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
             {matches.map((m) => {
               const isSelected = m.id === activeMatchId;
               const isLive = m.status === 'live';
+              const inn1 = m.inningsScores?.find((s) => s.innings === 1) ?? (m.score.innings === 1 ? m.score : undefined);
+              const inn2 = m.inningsScores?.find((s) => s.innings === 2) ?? (m.score.innings === 2 ? m.score : undefined);
 
               return (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => onSelectMatch(m.id)}
-                  className={`group flex-shrink-0 snap-start min-w-[232px] text-left rounded-lg px-3.5 py-2.5 bg-parchment border transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-terracotta ${
+                  className={`group flex-shrink-0 snap-start min-w-[238px] text-left rounded-lg px-3.5 py-2.5 bg-parchment border transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-terracotta ${
                     isSelected
                       ? 'border-terracotta border-l-4 border-l-terracotta shadow-card'
                       : isLive
@@ -189,27 +191,36 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
                       <span>{m.teams.aShort}</span>
                     </div>
                     <span className="font-mono font-bold tabular-nums text-charcoal">
-                      {m.status === 'scheduled' ? '—' : `${m.score.runs}/${m.score.wickets}`}
-                      {m.status !== 'scheduled' && (
+                      {m.status === 'scheduled' || !inn1 ? '—' : `${inn1.runs}/${inn1.wickets}`}
+                      {m.status !== 'scheduled' && inn1 && (
                         <span className="ml-1 text-[11px] font-normal text-taupe">
-                          ({m.score.overs})
+                          ({inn1.overs})
                         </span>
                       )}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs mt-1 text-taupe">
-                    <div className="flex items-center gap-1.5 font-medium">
+                  <div className={`flex items-center justify-between mt-1 ${inn2 ? 'text-sm text-charcoal' : 'text-xs text-taupe'}`}>
+                    <div className={`flex items-center gap-1.5 ${inn2 ? 'font-bold' : 'font-medium'}`}>
                       <TeamFlag code={m.teams.bShort} size="xs" />
                       <span>{m.teams.bShort}</span>
                     </div>
-                    <span className="truncate max-w-[125px] text-[11px]">
-                      {m.sessionNote
-                        ? m.sessionNote
-                        : m.status === 'live'
-                          ? `RR ${m.score.runRate}`
-                          : m.venue.split(',')[0]}
-                    </span>
+                    {inn2 ? (
+                      <span className="font-mono font-bold tabular-nums text-charcoal">
+                        {`${inn2.runs}/${inn2.wickets}`}
+                        <span className="ml-1 text-[11px] font-normal text-taupe">
+                          ({inn2.overs})
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="truncate max-w-[125px] text-[11px]">
+                        {m.sessionNote
+                          ? m.sessionNote
+                          : m.status === 'live'
+                            ? `RR ${m.score.runRate}`
+                            : m.venue.split(',')[0]}
+                      </span>
+                    )}
                   </div>
                 </button>
               );

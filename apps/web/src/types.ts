@@ -25,6 +25,7 @@ export interface MatchSummary {
   status: 'scheduled' | 'live' | 'completed';
   sessionNote?: string | null;
   score: ScoreSnapshot;
+  inningsScores?: ScoreSnapshot[];
   nextSeq: number;
 }
 

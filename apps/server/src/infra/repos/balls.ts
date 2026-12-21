@@ -38,6 +38,43 @@ export interface BallRow {
   commentary_line?: string | null;
 }
 
+export async function getAllInningsScores(
+  db: Queryable = pool,
+): Promise<Map<string, ScoreSnapshot[]>> {
+  const res = await db.query<{
+    match_id: string;
+    innings: number;
+    runs: number;
+    wickets: number;
+    legal_balls: number;
+  }>(
+    `SELECT match_id, innings,
+            COALESCE(SUM(runs_bat + extras), 0)::int AS runs,
+            COALESCE(SUM(CASE WHEN is_wicket THEN 1 ELSE 0 END), 0)::int AS wickets,
+            COALESCE(SUM(CASE WHEN is_legal THEN 1 ELSE 0 END), 0)::int AS legal_balls
+     FROM balls
+     GROUP BY match_id, innings
+     ORDER BY match_id ASC, innings ASC`,
+  );
+
+  const map = new Map<string, ScoreSnapshot[]>();
+  for (const r of res.rows) {
+    const overs = `${Math.floor(r.legal_balls / 6)}.${r.legal_balls % 6}`;
+    const runRate = r.legal_balls > 0 ? Number(((r.runs / r.legal_balls) * 6).toFixed(2)) : 0;
+    const list = map.get(r.match_id) ?? [];
+    list.push({
+      innings: r.innings,
+      runs: r.runs,
+      wickets: r.wickets,
+      legalBalls: r.legal_balls,
+      overs,
+      runRate,
+    });
+    map.set(r.match_id, list);
+  }
+  return map;
+}
+
 export async function listMatches(db: Queryable = pool): Promise<MatchRow[]> {
   const res = await db.query<MatchRow>(
     `SELECT id, team_a, team_b, team_a_short, team_b_short, format, series, venue,
