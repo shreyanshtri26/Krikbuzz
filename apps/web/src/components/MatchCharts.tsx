@@ -333,14 +333,14 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
         </div>
       </div>
 
-      <div className="p-3 sm:p-5 bg-[#FFFDF9]">
+      <div className="p-3 sm:p-5 bg-[#FFFDF9] overflow-x-auto">
         {!hasData ? (
           <div className="h-[210px] flex items-center justify-center text-xs text-taupe bg-parchment rounded-lg border border-sandstone/70">
             Waiting for the first delivery to plot live runs vs overs…
           </div>
         ) : chartTab === 'line' ? (
           /* TAB 1 (DEFAULT): PURE LINE GRAPH — Cumulative Runs (Y) vs Overs (X) */
-          <div className="relative" data-testid="match-line-chart">
+          <div className="relative min-w-[520px]" data-testid="match-line-chart">
             <ChartHoverTooltip
               hoveredOver={hoveredOver}
               tooltipLeftPct={tooltipLeftPct}
@@ -565,7 +565,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
           </div>
         ) : (
           /* TAB 2: PURE BAR GRAPH — Runs per Over (Y) vs Overs (X) */
-          <div className="relative" data-testid="match-bar-chart">
+          <div className="relative min-w-[520px]" data-testid="match-bar-chart">
             <ChartHoverTooltip
               hoveredOver={hoveredOver}
               tooltipLeftPct={tooltipLeftPct}
