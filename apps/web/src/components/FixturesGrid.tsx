@@ -1,6 +1,7 @@
 import React from 'react';
 import { Calendar, MapPin } from 'lucide-react';
 import type { MatchSummary } from '../types';
+import { TeamFlag } from './TeamFlag';
 
 interface FixturesGridProps {
   matches: MatchSummary[];
@@ -65,13 +66,19 @@ export const FixturesGrid: React.FC<FixturesGridProps> = ({
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-bold text-charcoal">{m.teams.a}</span>
+                  <span className="inline-flex items-center gap-2 font-bold text-charcoal">
+                    <TeamFlag code={m.teams.aShort} size="sm" />
+                    {m.teams.a}
+                  </span>
                   <span className="font-mono font-bold tabular-nums text-charcoal">
                     {m.status === 'scheduled' ? '—' : `${m.score.runs}/${m.score.wickets}`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium text-taupe">{m.teams.b}</span>
+                  <span className="inline-flex items-center gap-2 font-medium text-taupe">
+                    <TeamFlag code={m.teams.bShort} size="sm" />
+                    {m.teams.b}
+                  </span>
                   <span className="font-mono text-xs tabular-nums text-taupe">
                     {m.status === 'scheduled' ? 'TBD' : `${m.score.overs} ov`}
                   </span>

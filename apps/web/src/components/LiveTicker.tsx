@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MatchFormat, MatchSummary } from '../types';
+import { TeamFlag } from './TeamFlag';
 
 interface LiveTickerProps {
   allMatches: MatchSummary[];
@@ -184,11 +185,7 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
 
                   <div className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-1.5 font-bold text-charcoal">
-                      <span
-                        className={`inline-block w-1.5 h-1.5 rounded-full ${
-                          isLive ? 'bg-terracotta' : 'bg-sandstone'
-                        }`}
-                      />
+                      <TeamFlag code={m.teams.aShort} size="xs" />
                       <span>{m.teams.aShort}</span>
                     </div>
                     <span className="font-mono font-bold tabular-nums text-charcoal">
@@ -201,8 +198,11 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs mt-0.5 text-taupe">
-                    <span className="pl-3 font-medium">{m.teams.bShort}</span>
+                  <div className="flex items-center justify-between text-xs mt-1 text-taupe">
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <TeamFlag code={m.teams.bShort} size="xs" />
+                      <span>{m.teams.bShort}</span>
+                    </div>
                     <span className="truncate max-w-[125px] text-[11px]">
                       {m.sessionNote
                         ? m.sessionNote

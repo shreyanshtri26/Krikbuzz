@@ -3,6 +3,7 @@ import { Radio, Sparkles, ArrowDownRight } from 'lucide-react';
 import type { MatchFormat, MatchSummary, ScoreSnapshot } from '../types';
 import type { ConnectionState } from '../hooks/useMatchSocket';
 import { WinProbabilityBar } from './WinProbabilityBar';
+import { TeamFlag } from './TeamFlag';
 
 interface HeroSectionProps {
   match: MatchSummary | null;
@@ -54,10 +55,18 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
 
             <div>
-              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-charcoal leading-[1.08]">
+              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-charcoal leading-[1.08] flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 {match ? (
                   <>
-                    {match.teams.a} <span className="text-terracotta">vs</span> {match.teams.b}
+                    <span className="inline-flex items-center gap-2.5">
+                      <TeamFlag code={match.teams.aShort} size="lg" />
+                      {match.teams.a}
+                    </span>
+                    <span className="text-terracotta text-2xl sm:text-4xl">vs</span>
+                    <span className="inline-flex items-center gap-2.5">
+                      <TeamFlag code={match.teams.bShort} size="lg" />
+                      {match.teams.b}
+                    </span>
                   </>
                 ) : (
                   'Live Cricket, Every Ball.'
@@ -143,8 +152,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <div className="text-xs font-bold uppercase tracking-wider text-terracotta">
                       Batting Now
                     </div>
-                    <div className="font-display text-2xl font-bold text-charcoal mt-0.5">
-                      {match.teams.a}
+                    <div className="font-display text-2xl font-bold text-charcoal mt-0.5 flex items-center gap-2">
+                      <TeamFlag code={match.teams.aShort} size="md" />
+                      <span>{match.teams.a}</span>
                     </div>
                   </div>
                   <div className="text-right">
@@ -180,8 +190,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <div className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-normal sm:tracking-wider text-taupe truncate">
                       Opposition
                     </div>
-                    <div className="font-mono text-sm sm:text-base font-bold text-charcoal truncate">
-                      {match.teams.bShort}
+                    <div className="font-mono text-sm sm:text-base font-bold text-charcoal truncate flex items-center gap-1.5">
+                      <TeamFlag code={match.teams.bShort} size="xs" />
+                      <span>{match.teams.bShort}</span>
                     </div>
                   </div>
                 </div>

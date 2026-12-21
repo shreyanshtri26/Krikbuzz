@@ -29,6 +29,7 @@ import { AuthModal } from './components/AuthModal';
 import { WagonWheel } from './components/WagonWheel';
 import { FixturesGrid } from './components/FixturesGrid';
 import { KrikbuzzLogo } from './components/KrikbuzzLogo';
+import { MatchCharts } from './components/MatchCharts';
 
 export default function App() {
   const { token, user, saveSession, logout, isAuthenticated } = useAuth();
@@ -381,6 +382,8 @@ export default function App() {
           <ScoreboardCard
             teamA={activeMatch.teams.a}
             teamB={activeMatch.teams.b}
+            teamAShort={activeMatch.teams.aShort}
+            teamBShort={activeMatch.teams.bShort}
             score={liveScore ?? activeMatch.score}
             recentBalls={balls}
           />
@@ -398,6 +401,8 @@ export default function App() {
             />
 
             <InningsSummary summaries={summaries} />
+
+            <MatchCharts match={activeMatch} balls={balls} />
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
               <div className="md:col-span-6">
@@ -435,6 +440,7 @@ export default function App() {
 
             <ChatPanel
               messages={chatMessages}
+              matchLabel={activeMatch ? `${activeMatch.teams.aShort} vs ${activeMatch.teams.bShort}` : undefined}
               isAuthenticated={isAuthenticated}
               onRequestAuth={() => setAuthModalOpen(true)}
               onSendMessage={handleSendChat}
