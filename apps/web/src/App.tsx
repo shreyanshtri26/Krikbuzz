@@ -255,8 +255,11 @@ export default function App() {
 
       {/* Top Live Match Ticker */}
       <LiveTicker
+        allMatches={matches}
         matches={filteredMatches.length > 0 ? filteredMatches : matches}
         activeMatchId={activeMatchId}
+        formatFilter={formatFilter}
+        onFormatChange={setFormatFilter}
         onSelectMatch={(id) => setActiveMatchId(id)}
       />
 

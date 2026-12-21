@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Mic, MicOff, Send } from 'lucide-react';
+import { Sparkles, Mic, MicOff, Send, Info, CheckCircle2 } from 'lucide-react';
 import { ApiError } from '../hooks/useApi';
 
 interface AskMatchProps {
@@ -34,6 +34,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [showSources, setShowSources] = useState(false);
   const [result, setResult] = useState<{ answer: string; sources: string[]; refused: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +47,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
     if (!trimmed) return;
     setLoading(true);
     setError(null);
+    setShowSources(false);
     try {
       const resp = await onAsk(trimmed);
       setResult(resp);
@@ -96,18 +98,18 @@ export const AskMatch: React.FC<AskMatchProps> = ({
       id="ask-match"
       className="rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-3.5"
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-terracotta" />
           <h2 className="font-display text-base font-bold text-charcoal">Ask the Match</h2>
         </div>
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-parchment border border-sandstone text-taupe">
-          Grounded SQL AI
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-parchment border border-sandstone text-terracotta">
+          KrikStat AI
         </span>
       </div>
 
       <p className="text-xs text-taupe">
-        Every number is verified against match tool outputs — hallucinated stats are strictly rejected.
+        Answered strictly from live match data — no guesswork.
       </p>
 
       <div className="flex flex-wrap gap-1.5">
@@ -157,6 +159,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
         <button
           type="submit"
           disabled={loading}
+          aria-label="Submit question"
           className="px-3.5 py-2 rounded-lg bg-terracotta hover:bg-burnt-orange disabled:bg-sandstone text-white text-sm font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-burnt-orange"
         >
           <Send className="w-4 h-4" />
@@ -165,7 +168,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
 
       {loading && (
         <div className="rounded-lg bg-parchment border border-sandstone p-3 text-xs text-taupe animate-pulse">
-          Querying SQL match tools and validating numbers…
+          Checking live match stats…
         </div>
       )}
 
@@ -177,20 +180,48 @@ export const AskMatch: React.FC<AskMatchProps> = ({
 
       {result && !loading && (
         <div className="rounded-lg bg-parchment border border-sandstone p-3.5 space-y-2">
-          <p className="text-sm font-medium text-charcoal leading-relaxed">{result.answer}</p>
-          {result.sources.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-taupe">
-                Tools:
-              </span>
-              {result.sources.map((src, i) => (
-                <code
-                  key={`${src}-${i}`}
-                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sand border border-sandstone text-taupe"
-                >
-                  {src}
-                </code>
-              ))}
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-medium text-charcoal leading-relaxed">{result.answer}</p>
+            {result.sources.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowSources((v) => !v)}
+                aria-expanded={showSources}
+                aria-label="Show how this answer was verified"
+                title="How this was verified"
+                className={`flex-shrink-0 p-1 rounded-full border transition-colors ${
+                  showSources
+                    ? 'bg-terracotta text-white border-terracotta'
+                    : 'bg-sand text-taupe border-sandstone hover:text-charcoal hover:border-terracotta/60'
+                }`}
+              >
+                <Info className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {!result.refused && (
+            <div className="flex items-center gap-1 text-[10px] font-semibold text-taupe">
+              <CheckCircle2 className="w-3 h-3 text-pitch" />
+              <span>Verified against live match data</span>
+            </div>
+          )}
+
+          {showSources && result.sources.length > 0 && (
+            <div className="pt-2 border-t border-sandstone/70 space-y-1.5">
+              <p className="text-[10px] text-taupe">
+                Every number in this reply was checked against these live data tools:
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {result.sources.map((src, i) => (
+                  <code
+                    key={`${src}-${i}`}
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sand border border-sandstone text-taupe"
+                  >
+                    {src}
+                  </code>
+                ))}
+              </div>
             </div>
           )}
         </div>
