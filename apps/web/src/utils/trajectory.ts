@@ -14,11 +14,11 @@ export interface BallTrajectoryInput {
 }
 
 export const RUN_TYPE_COLORS: Record<6 | 4 | 3 | 2 | 1, string> = {
-  6: '#B91C1C', // Deep Crimson — massive sixes clearing the rope
-  4: '#E05A2B', // Terracotta Boundary Orange — crisp fours to the cushion
-  3: '#D97706', // Golden Amber — deep outfield threes
-  2: '#0F766E', // Deep Teal — sharp twos past the ring
-  1: '#F7F3EB', // Sunlit Ivory — high-contrast singles over mowed green turf
+  6: '#DC2626', // ESPNcricinfo: Red — Sixes
+  4: '#FFFFFF', // ESPNcricinfo: White — Fours
+  3: '#EA580C', // ESPNcricinfo: Orange — Threes
+  2: '#7C3F1C', // ESPNcricinfo: Brown — Twos
+  1: '#7C3AED', // ESPNcricinfo: Purple / Violet — Singles
 };
 
 export function colorForRunOutcome(runs: number, wicket = false): string {
