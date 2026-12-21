@@ -35,6 +35,9 @@ export const config = {
     | 'bedrock',
   llmModel: process.env.LLM_MODEL ?? 'llama-3.1-8b-instant',
   llmApiKey: (process.env.LLM_API_KEY ?? '').trim(),
+  groqApiKey: (process.env.GROQ_API_KEY ?? '').trim(),
+  geminiApiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
+  geminiModel: (process.env.GEMINI_MODEL ?? 'gemini-2.0-flash').trim(),
   llmTimeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 4000),
 
   vapidPublicKey: (process.env.VAPID_PUBLIC_KEY ?? '').trim(),

@@ -46,19 +46,13 @@ export function hasBlocklistHit(text: string): boolean {
   return LOCAL_BLOCKLIST.some((re) => re.test(text));
 }
 
-async function callProviderChat(
+async function callSingleProvider(
+  provider: 'groq' | 'gemini' | 'openrouter',
+  apiKey: string,
+  model: string,
   messages: Array<{ role: 'system' | 'user'; content: string }>,
-  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
+  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number },
 ): Promise<string | null> {
-  if (config.llmProvider === 'bedrock') {
-    console.warn('[llm] bedrock provider is not implemented; falling back to grounded deterministic output');
-    return null;
-  }
-
-  if (!config.llmApiKey || !llmBreaker.canRequest()) {
-    return null;
-  }
-
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
@@ -70,8 +64,8 @@ async function callProviderChat(
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     let body: unknown = null;
 
-    if (config.llmProvider === 'gemini') {
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.llmModel)}:generateContent?key=${encodeURIComponent(config.llmApiKey)}`;
+    if (provider === 'gemini') {
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const systemText = messages.find((m) => m.role === 'system')?.content ?? '';
       const userText = messages.find((m) => m.role === 'user')?.content ?? '';
       body = {
@@ -82,14 +76,13 @@ async function callProviderChat(
         },
       };
     } else {
-      // OpenAI-compatible (groq | openrouter)
       url =
-        config.llmProvider === 'openrouter'
+        provider === 'openrouter'
           ? 'https://openrouter.ai/api/v1/chat/completions'
           : 'https://api.groq.com/openai/v1/chat/completions';
-      headers.Authorization = `Bearer ${config.llmApiKey}`;
+      headers.Authorization = `Bearer ${apiKey}`;
       body = {
-        model: config.llmModel,
+        model,
         messages,
         temperature: opts.temperature ?? 0,
         max_tokens: opts.maxTokens ?? 120,
@@ -111,7 +104,7 @@ async function callProviderChat(
     const json = (await res.json()) as Record<string, unknown>;
     llmBreaker.recordSuccess();
 
-    if (config.llmProvider === 'gemini') {
+    if (provider === 'gemini') {
       const candidates = json.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
       return candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null;
     }
@@ -124,6 +117,39 @@ async function callProviderChat(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function callProviderChat(
+  messages: Array<{ role: 'system' | 'user'; content: string }>,
+  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
+): Promise<string | null> {
+  if (config.llmProvider === 'bedrock') {
+    console.warn('[llm] bedrock provider is not implemented; falling back to grounded deterministic output');
+    return null;
+  }
+
+  if (!llmBreaker.canRequest()) {
+    return null;
+  }
+
+  // Build ordered candidate chain: primary configured provider, then Groq/Gemini fallback
+  const candidates: Array<{ provider: 'groq' | 'gemini' | 'openrouter'; key: string; model: string }> = [];
+  if (config.llmApiKey) {
+    candidates.push({ provider: config.llmProvider, key: config.llmApiKey, model: config.llmModel });
+  }
+  if (config.llmProvider === 'gemini') {
+    if (config.geminiApiKey) candidates.push({ provider: 'gemini', key: config.geminiApiKey, model: config.geminiModel });
+    if (config.groqApiKey) candidates.push({ provider: 'groq', key: config.groqApiKey, model: config.llmModel });
+  } else {
+    if (config.groqApiKey) candidates.push({ provider: 'groq', key: config.groqApiKey, model: config.llmModel });
+    if (config.geminiApiKey) candidates.push({ provider: 'gemini', key: config.geminiApiKey, model: config.geminiModel });
+  }
+
+  for (const c of candidates) {
+    const out = await callSingleProvider(c.provider, c.key, c.model, messages, opts);
+    if (out) return out;
+  }
+  return null;
 }
 
 export async function generateCommentaryLine(

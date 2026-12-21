@@ -24,7 +24,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onSuccess }
     setLoading(true);
     setError(null);
     try {
-      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
+      const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+      const endpoint = mode === 'login' ? `${apiBase}/api/auth/login` : `${apiBase}/api/auth/signup`;
       const body = mode === 'login' ? { email, password } : { email, password, name };
       const res = await fetch(endpoint, {
         method: 'POST',
