@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { config } from '../../config.js';
 import {
   REFUSAL_MESSAGE,
@@ -5,6 +6,34 @@ import {
   validateNumbers,
 } from '../../domain/ask-validator.js';
 import { matchTools, selectToolsForQuestion, type MatchToolName } from './tools.js';
+import { scaleMetrics } from '../metrics.js';
+
+const ASK_CACHE_TTL_MS = 30_000;
+const ASK_CACHE_MAX_SIZE = 500;
+const askAnswerCache = new Map<string, { value: AskResult; expiresAt: number }>();
+
+export function normalizeAskQuestion(question: string): string {
+  return question.trim().toLowerCase().replace(/[?.!,;:]+$/g, '').replace(/\s+/g, ' ');
+}
+
+export function buildAskCacheKey(matchId: string, currentSeq: number, question: string): string {
+  return `${matchId}:${currentSeq}:${normalizeAskQuestion(question)}`;
+}
+
+export function clearAskAnswerCache(): void {
+  askAnswerCache.clear();
+}
+
+function pruneAskCache(now: number): void {
+  if (askAnswerCache.size < ASK_CACHE_MAX_SIZE) return;
+  for (const [k, v] of askAnswerCache) {
+    if (v.expiresAt <= now) askAnswerCache.delete(k);
+  }
+  if (askAnswerCache.size >= ASK_CACHE_MAX_SIZE) {
+    const oldestKey = askAnswerCache.keys().next().value;
+    if (oldestKey !== undefined) askAnswerCache.delete(oldestKey);
+  }
+}
 
 const LOCAL_BLOCKLIST = [
   /\b(kill yourself|slur|fuck|shit|bastard|idiot|stupid moron|die bitch|hate speech|racial slur|spam scam)\b/i,
@@ -182,6 +211,33 @@ export interface ModerationResult {
   flaggedForReview: boolean;
 }
 
+const MODERATION_CACHE_TTL_MS = 5 * 60_000;
+const MODERATION_CACHE_MAX_SIZE = 2000;
+const moderationCache = new Map<string, { value: ModerationResult; expiresAt: number }>();
+
+export function buildModerationCacheKey(text: string): string {
+  const normalized = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return crypto.createHash('sha256').update(normalized).digest('hex');
+}
+
+export function clearModerationCache(): void {
+  moderationCache.clear();
+}
+
+function setModerationCache(key: string, value: ModerationResult): void {
+  const now = Date.now();
+  if (moderationCache.size >= MODERATION_CACHE_MAX_SIZE) {
+    for (const [k, v] of moderationCache) {
+      if (v.expiresAt <= now) moderationCache.delete(k);
+    }
+    if (moderationCache.size >= MODERATION_CACHE_MAX_SIZE) {
+      const oldestKey = moderationCache.keys().next().value;
+      if (oldestKey !== undefined) moderationCache.delete(oldestKey);
+    }
+  }
+  moderationCache.set(key, { value, expiresAt: now + MODERATION_CACHE_TTL_MS });
+}
+
 export async function moderateMessage(text: string): Promise<ModerationResult> {
   // Fast local pre-filter (always fails closed on hits)
   if (hasBlocklistHit(text)) {
@@ -192,7 +248,16 @@ export async function moderateMessage(text: string): Promise<ModerationResult> {
     };
   }
 
-  // LLM moderation with strict 1.5s timeout
+  // 5-min decision cache keyed on SHA-256 of normalized text
+  const cacheKey = buildModerationCacheKey(text);
+  const cached = moderationCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    scaleMetrics.moderationCacheHits += 1;
+    return cached.value;
+  }
+
+  // LLM moderation with strict timeout
+  scaleMetrics.moderationLlmCalls += 1;
   const verdict = await callProviderChat(
     [
       {
@@ -213,14 +278,16 @@ export async function moderateMessage(text: string): Promise<ModerationResult> {
   try {
     const match = verdict.match(/\{[\s\S]*\}/);
     const parsed = JSON.parse(match ? match[0] : verdict) as { allow?: boolean; reason?: string };
-    if (parsed.allow === false) {
-      return {
-        allowed: false,
-        reason: parsed.reason ?? 'Flagged by moderation.',
-        flaggedForReview: true,
-      };
-    }
-    return { allowed: true, flaggedForReview: false };
+    const result: ModerationResult =
+      parsed.allow === false
+        ? {
+            allowed: false,
+            reason: parsed.reason ?? 'Flagged by moderation.',
+            flaggedForReview: true,
+          }
+        : { allowed: true, flaggedForReview: false };
+    setModerationCache(cacheKey, result);
+    return result;
   } catch {
     return { allowed: true, flaggedForReview: true };
   }
@@ -273,9 +340,25 @@ function buildDeterministicToolAnswer(
   return REFUSAL_MESSAGE;
 }
 
-export async function answerMatchQuestion(matchId: string, question: string): Promise<AskResult> {
+export async function answerMatchQuestion(
+  matchId: string,
+  question: string,
+  currentSeq?: number,
+): Promise<AskResult> {
   if (!isQuestionInScope(question)) {
     return { answer: REFUSAL_MESSAGE, sources: [], refused: true };
+  }
+
+  const cacheKey =
+    typeof currentSeq === 'number' ? buildAskCacheKey(matchId, currentSeq, question) : null;
+  if (cacheKey) {
+    const now = Date.now();
+    const cached = askAnswerCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      scaleMetrics.askCacheHits += 1;
+      return cached.value;
+    }
+    scaleMetrics.askCacheMisses += 1;
   }
 
   const plannedCalls = selectToolsForQuestion(question);
@@ -320,11 +403,17 @@ export async function answerMatchQuestion(matchId: string, question: string): Pr
     if (!check.valid) {
       return { answer: REFUSAL_MESSAGE, sources, refused: true };
     }
-    return {
+    const out: AskResult = {
       answer: llmAnswer,
       sources,
       refused: llmAnswer === REFUSAL_MESSAGE,
     };
+    if (cacheKey && !out.refused) {
+      const now = Date.now();
+      pruneAskCache(now);
+      askAnswerCache.set(cacheKey, { value: out, expiresAt: now + ASK_CACHE_TTL_MS });
+    }
+    return out;
   }
 
   const fallback = buildDeterministicToolAnswer(toolResults, question);
@@ -332,11 +421,17 @@ export async function answerMatchQuestion(matchId: string, question: string): Pr
   if (!check.valid) {
     return { answer: REFUSAL_MESSAGE, sources, refused: true };
   }
-  return {
+  const out: AskResult = {
     answer: fallback,
     sources,
     refused: fallback === REFUSAL_MESSAGE,
   };
+  if (cacheKey && !out.refused) {
+    const now = Date.now();
+    pruneAskCache(now);
+    askAnswerCache.set(cacheKey, { value: out, expiresAt: now + ASK_CACHE_TTL_MS });
+  }
+  return out;
 }
 
 export async function generateInningsHighlights(matchId: string, innings: number): Promise<string[]> {
