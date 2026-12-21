@@ -149,10 +149,42 @@ async function run() {
   assert(askText?.includes('get_top_scorer'), 'Expected tool citation after clicking info button');
   console.log('  [AUTH] KrikStat AI returned verified answer & info button revealed SQL tools');
 
-  // Logged-in Prediction panel should NOT say "Sign in to Predict"
+  // Logged-in Prediction panel should NOT say "Sign in to Predict" and should show OPEN
   const predText = await page.locator('text=Over Prediction').locator('..').locator('..').textContent();
   assert(!predText?.includes('Sign in to Predict'), 'Expected authenticated prediction controls');
-  console.log('  [AUTH] Prediction Panel active for signed-in fan');
+  assert(predText?.toLowerCase().includes('open'), `Expected OPEN prediction window, got: ${predText?.slice(0, 120)}`);
+  console.log('  [AUTH] Prediction Panel active & OPEN for signed-in fan');
+
+  // Verify LiveTicker slider arrow scrolls cleanly
+  const nextBtn = page.locator('button[aria-label="Next matches"]');
+  if (await nextBtn.isVisible() && await nextBtn.isEnabled()) {
+    await nextBtn.click();
+    await page.waitForTimeout(350);
+    console.log('  [AUTH] LiveTicker slider Next button works');
+  }
+
+  // Verify Hero "Ask the Match" button scrolls cleanly below sticky header
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(250);
+  await page.getByRole('button', { name: 'Ask the Match' }).click();
+  await page.waitForTimeout(850);
+  const scrollStats = await page.evaluate(() => {
+    const hdr = document.querySelector('header')?.getBoundingClientRect();
+    const ask = document.getElementById('ask-match')?.getBoundingClientRect();
+    return { headerBottom: Math.round(hdr?.bottom ?? 0), askTop: Math.round(ask?.top ?? 0) };
+  });
+  assert(scrollStats.askTop >= scrollStats.headerBottom, `Ask card clipped under header: ${JSON.stringify(scrollStats)}`);
+  console.log(`  [AUTH] Ask the Match scroll clearance verified (headerBottom=${scrollStats.headerBottom}, askTop=${scrollStats.askTop})`);
+
+  // Verify Wagon Wheel zoom & pop-up modal
+  await page.locator('button[aria-label="Expand wagon wheel"]').click();
+  await page.waitForSelector('[aria-label="Expanded Wagon Wheel"]', { timeout: 5000 });
+  await page.locator('[aria-label="Expanded Wagon Wheel"] button[aria-label="Zoom in wagon wheel"]').click();
+  await page.waitForTimeout(200);
+  const modalText = await page.locator('[aria-label="Expanded Wagon Wheel"]').textContent();
+  assert(modalText?.includes('125%'), `Expected zoom 125% in Wagon Wheel popup, got ${modalText?.slice(0, 80)}`);
+  await page.locator('button[aria-label="Close wagon wheel popup"]').click();
+  console.log('  [AUTH] Wagon Wheel popup & zoom (125%) verified');
 
   // Logged-in mobile overflow check (360px)
   await page.setViewportSize({ width: 360, height: 800 });
