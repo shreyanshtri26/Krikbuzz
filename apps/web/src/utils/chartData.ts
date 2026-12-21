@@ -52,6 +52,17 @@ export interface PartnershipSummary {
 }
 
 /**
+ * Formats 1-indexed DB (over, ball) into standard cricket over notation:
+ * (1, 1) -> "0.1", (1, 6) -> "1.0", (20, 4) -> "19.4", (20, 6) -> "20.0".
+ */
+export function formatCricketOverBall(over: number, ball: number): string {
+  const safeOver = Math.max(1, Math.floor(over));
+  const safeBall = Math.max(0, Math.floor(ball));
+  if (safeBall >= 6) return `${safeOver}.0`;
+  return `${safeOver - 1}.${safeBall}`;
+}
+
+/**
  * Computes the true active partnership since the last wicket in the given innings
  * (Cricbuzz-style: runs(balls) · RR).
  */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMatchChartData,
   computeCurrentPartnership,
+  formatCricketOverBall,
   type ChartBallInput,
 } from '../../../web/src/utils/chartData.js';
 
@@ -79,5 +80,13 @@ describe('buildMatchChartData', () => {
     expect(p.runRate).toBe(26);
     expect(p.batterA?.name).toBe('S. Gill');
     expect(p.batterB?.name).toBe('V. Kohli');
+  });
+
+  it('formats 1-indexed (over, ball) into standard cricket over notation', () => {
+    expect(formatCricketOverBall(1, 1)).toBe('0.1');
+    expect(formatCricketOverBall(1, 6)).toBe('1.0');
+    expect(formatCricketOverBall(16, 6)).toBe('16.0');
+    expect(formatCricketOverBall(20, 4)).toBe('19.4');
+    expect(formatCricketOverBall(20, 6)).toBe('20.0');
   });
 });

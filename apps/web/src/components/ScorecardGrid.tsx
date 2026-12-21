@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import type { BallEvent, BattingStat, BowlingStat, WicketEvent } from '../types';
-import { computeCurrentPartnership } from '../utils/chartData';
+import { computeCurrentPartnership, formatCricketOverBall } from '../utils/chartData';
 
 interface ScorecardGridProps {
   batting: BattingStat[];
@@ -131,7 +131,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
             {lastWicket && (
               <div className="text-[11px] text-taupe font-mono truncate">
                 <span className="font-sans font-semibold text-charcoal">Last Wkt:</span>{' '}
-                {lastWicket.batter} ({lastWicket.over}.{lastWicket.ball} ov)
+                {lastWicket.batter} ({formatCricketOverBall(lastWicket.over, lastWicket.ball)} ov)
               </div>
             )}
           </div>
@@ -298,7 +298,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
                 <span className="font-mono font-bold text-terracotta">W{i + 1}</span>
                 <span className="font-semibold">{w.batter}</span>
                 <span className="text-taupe font-mono tabular-nums">
-                  ({w.over}.{w.ball})
+                  ({formatCricketOverBall(w.over, w.ball)})
                 </span>
               </span>
             ))}
