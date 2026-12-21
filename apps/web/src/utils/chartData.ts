@@ -21,6 +21,9 @@ export interface WicketMarkerDetail {
 
 export interface OverBucketPoint {
   over: number;
+  overProgress: number;
+  overLabel: string;
+  isComplete: boolean;
   runs: number;
   cumulativeRuns: number;
   wickets: number;
@@ -143,8 +146,18 @@ export function buildMatchChartData(
       cumWickets += entry.wickets;
       cumLegal += entry.legalBalls;
       const runRate = cumLegal > 0 ? Number(((cumRuns / cumLegal) * 6).toFixed(2)) : 0;
+      const isComplete = entry.legalBalls >= 6;
+      const overProgress = isComplete
+        ? over
+        : entry.legalBalls > 0
+          ? Number(((over - 1) + Math.min(6, entry.legalBalls) / 6).toFixed(3))
+          : Number(((over - 1) + 0.08).toFixed(3));
+      const overLabel = isComplete ? `${over}.0` : `${over - 1}.${entry.legalBalls}`;
       return {
         over,
+        overProgress,
+        overLabel,
+        isComplete,
         runs: entry.runs,
         cumulativeRuns: cumRuns,
         wickets: entry.wickets,

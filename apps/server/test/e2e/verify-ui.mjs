@@ -217,16 +217,23 @@ async function run() {
   await page.locator('[data-testid="ticker-matches"] button').first().click();
   await page.waitForTimeout(450);
   const t20ChartText = await page.locator('[data-testid="match-charts"]').textContent();
-  assert(t20ChartText?.includes('Worm') || t20ChartText?.includes('Manhattan'), 'Expected Worm/Manhattan chart controls on T20 match');
+  assert(t20ChartText?.includes('Worm') && t20ChartText?.includes('Line') && t20ChartText?.includes('Bar'), 'Expected Line | Bar chart tabs defaulting to Line (Worm) on T20 match');
+  assert((await page.locator('[data-testid="graph-tab-line"]').getAttribute('aria-selected')) === 'true', 'Expected Line tab selected by default');
+  assert((await page.locator('[data-testid="match-line-chart"]').count()) === 1, 'Expected Line graph visible by default');
+  await page.locator('[data-testid="graph-tab-bar"]').click();
+  await page.waitForTimeout(250);
+  assert((await page.locator('[data-testid="match-bar-chart"]').count()) === 1, 'Expected Bar graph visible when Bar tab clicked');
+  await page.locator('[data-testid="graph-tab-line"]').click();
+  await page.waitForTimeout(200);
 
   await page.getByRole('tab', { name: 'TEST', exact: true }).click();
   await page.waitForTimeout(200);
   await page.locator('[data-testid="ticker-matches"] button').filter({ hasText: 'TEA BREAK' }).first().click();
   await page.waitForTimeout(450);
   const testChartText = await page.locator('[data-testid="match-charts"]').textContent();
-  assert(testChartText?.includes('Test Session Tempo'), 'Expected Test Session Tempo combo chart on TEST match');
+  assert(testChartText?.includes('Cumulative Runs') || testChartText?.includes('Runs per Over'), 'Expected separate Line/Bar chart on TEST match');
   assert(testChartText?.includes('TEA BREAK'), 'Expected TEA BREAK band on TEST match chart');
-  console.log(`  [AUTH] v2 verified: 14 unique nations, zero player leaks, Partnership RR strip, Fan Zone unlocked, ${flagCount} TeamFlags, T20 Worm, TEST Combo+TEA BREAK`);
+  console.log(`  [AUTH] v2 verified: 14 unique nations, zero player leaks, Partnership RR strip, Fan Zone unlocked, ${flagCount} TeamFlags, Line|Bar tabs (Line default), TEST TEA BREAK`);
 
   // Verify two clean Ball-by-Ball Commentary tabs: English (Shastri & Bhogle) | हिंदी (Razdan & Sidhu)
   assert(
