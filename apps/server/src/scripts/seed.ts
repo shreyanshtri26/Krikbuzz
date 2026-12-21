@@ -44,6 +44,146 @@ const DEMO_SEED_BALLS: SeedBall[] = [
   { innings: 1, overNo: 3, ballInOver: 6, isLegal: true, batter: 'V. Kohli', bowler: 'J. Hazlewood', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-off' },
 ];
 
+const ENG_SA_ODI_BALLS: SeedBall[] = [
+  // Over 1
+  { innings: 1, overNo: 1, ballInOver: 1, isLegal: true, batter: 'P. Salt', bowler: 'K. Rabada', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'extra-cover' },
+  { innings: 1, overNo: 1, ballInOver: 2, isLegal: true, batter: 'P. Salt', bowler: 'K. Rabada', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-on' },
+  { innings: 1, overNo: 1, ballInOver: 3, isLegal: true, batter: 'B. Duckett', bowler: 'K. Rabada', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'point' },
+  { innings: 1, overNo: 1, ballInOver: 4, isLegal: true, batter: 'B. Duckett', bowler: 'K. Rabada', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'fine-leg' },
+  { innings: 1, overNo: 1, ballInOver: 5, isLegal: true, batter: 'B. Duckett', bowler: 'K. Rabada', runsBat: 2, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'deep-square' },
+  { innings: 1, overNo: 1, ballInOver: 6, isLegal: true, batter: 'B. Duckett', bowler: 'K. Rabada', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-off' },
+  // Over 2
+  { innings: 1, overNo: 2, ballInOver: 1, isLegal: true, batter: 'P. Salt', bowler: 'M. Jansen', runsBat: 6, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'long-on' },
+  { innings: 1, overNo: 2, ballInOver: 2, isLegal: true, batter: 'P. Salt', bowler: 'M. Jansen', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-wicket' },
+  { innings: 1, overNo: 2, ballInOver: 3, isLegal: false, batter: 'B. Duckett', bowler: 'M. Jansen', runsBat: 0, extras: 1, extraType: 'wd', isWicket: false, dismissal: null, shotZone: 'wide' },
+  { innings: 1, overNo: 2, ballInOver: 3, isLegal: true, batter: 'B. Duckett', bowler: 'M. Jansen', runsBat: 0, extras: 0, extraType: null, isWicket: true, dismissal: 'c Klaasen b Jansen', shotZone: 'keeper' },
+  { innings: 1, overNo: 2, ballInOver: 4, isLegal: true, batter: 'J. Root', bowler: 'M. Jansen', runsBat: 2, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'cover' },
+  { innings: 1, overNo: 2, ballInOver: 5, isLegal: true, batter: 'J. Root', bowler: 'M. Jansen', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'third-man' },
+  { innings: 1, overNo: 2, ballInOver: 6, isLegal: true, batter: 'J. Root', bowler: 'M. Jansen', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'long-off' },
+  // Over 3
+  { innings: 1, overNo: 3, ballInOver: 1, isLegal: true, batter: 'J. Root', bowler: 'A. Nortje', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-off' },
+  { innings: 1, overNo: 3, ballInOver: 2, isLegal: true, batter: 'J. Root', bowler: 'A. Nortje', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'cover' },
+  { innings: 1, overNo: 3, ballInOver: 3, isLegal: true, batter: 'J. Root', bowler: 'A. Nortje', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-on' },
+  { innings: 1, overNo: 3, ballInOver: 4, isLegal: true, batter: 'P. Salt', bowler: 'A. Nortje', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-wicket' },
+  { innings: 1, overNo: 3, ballInOver: 5, isLegal: true, batter: 'P. Salt', bowler: 'A. Nortje', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'point' },
+  { innings: 1, overNo: 3, ballInOver: 6, isLegal: true, batter: 'J. Root', bowler: 'A. Nortje', runsBat: 2, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'deep-square' },
+];
+
+const NZ_PAK_TEST_BALLS: SeedBall[] = [
+  // Over 1
+  { innings: 1, overNo: 1, ballInOver: 1, isLegal: true, batter: 'K. Williamson', bowler: 'S. Afridi', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-off' },
+  { innings: 1, overNo: 1, ballInOver: 2, isLegal: true, batter: 'K. Williamson', bowler: 'S. Afridi', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'cover' },
+  { innings: 1, overNo: 1, ballInOver: 3, isLegal: true, batter: 'K. Williamson', bowler: 'S. Afridi', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'point' },
+  { innings: 1, overNo: 1, ballInOver: 4, isLegal: true, batter: 'K. Williamson', bowler: 'S. Afridi', runsBat: 2, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'deep-square' },
+  { innings: 1, overNo: 1, ballInOver: 5, isLegal: true, batter: 'K. Williamson', bowler: 'S. Afridi', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-on' },
+  { innings: 1, overNo: 1, ballInOver: 6, isLegal: true, batter: 'K. Williamson', bowler: 'S. Afridi', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'fine-leg' },
+  // Over 2
+  { innings: 1, overNo: 2, ballInOver: 1, isLegal: true, batter: 'D. Mitchell', bowler: 'N. Shah', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'cover' },
+  { innings: 1, overNo: 2, ballInOver: 2, isLegal: true, batter: 'D. Mitchell', bowler: 'N. Shah', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'extra-cover' },
+  { innings: 1, overNo: 2, ballInOver: 3, isLegal: true, batter: 'D. Mitchell', bowler: 'N. Shah', runsBat: 0, extras: 0, extraType: null, isWicket: true, dismissal: 'lbw b Naseem Shah', shotZone: 'pad' },
+  { innings: 1, overNo: 2, ballInOver: 4, isLegal: true, batter: 'R. Ravindra', bowler: 'N. Shah', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-off' },
+  { innings: 1, overNo: 2, ballInOver: 5, isLegal: true, batter: 'R. Ravindra', bowler: 'N. Shah', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'long-on' },
+  { innings: 1, overNo: 2, ballInOver: 6, isLegal: true, batter: 'R. Ravindra', bowler: 'N. Shah', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-wicket' },
+  // Over 3
+  { innings: 1, overNo: 3, ballInOver: 1, isLegal: true, batter: 'R. Ravindra', bowler: 'A. Ali', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'long-off' },
+  { innings: 1, overNo: 3, ballInOver: 2, isLegal: true, batter: 'K. Williamson', bowler: 'A. Ali', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'third-man' },
+  { innings: 1, overNo: 3, ballInOver: 3, isLegal: true, batter: 'K. Williamson', bowler: 'A. Ali', runsBat: 0, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-on' },
+  { innings: 1, overNo: 3, ballInOver: 4, isLegal: true, batter: 'K. Williamson', bowler: 'A. Ali', runsBat: 2, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'cover' },
+  { innings: 1, overNo: 3, ballInOver: 5, isLegal: true, batter: 'K. Williamson', bowler: 'A. Ali', runsBat: 1, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'mid-wicket' },
+  { innings: 1, overNo: 3, ballInOver: 6, isLegal: true, batter: 'R. Ravindra', bowler: 'A. Ali', runsBat: 4, extras: 0, extraType: null, isWicket: false, dismissal: null, shotZone: 'extra-cover' },
+];
+
+async function seedMatchBalls(
+  matchId: string,
+  balls: SeedBall[],
+  userIds: { rheaId: string; fanId: string; kabirId: string },
+  chatLines: Array<{ userId: string; text: string }>,
+): Promise<void> {
+  const existing = await pool.query('SELECT count(*)::int AS cnt FROM balls WHERE match_id = $1', [matchId]);
+  if ((existing.rows[0]?.cnt ?? 0) > 0) return;
+
+  let state = initialScoreState(1);
+  let seq = 1;
+  const overRuns = new Map<number, number>();
+
+  for (const b of balls) {
+    state = applyBall(state, {
+      innings: b.innings,
+      runsBat: b.runsBat,
+      extras: b.extras,
+      isLegal: b.isLegal,
+      isWicket: b.isWicket,
+    });
+
+    await pool.query(
+      `INSERT INTO balls (match_id, seq, innings, over_no, ball_in_over, is_legal, batter, bowler, runs_bat, extras, extra_type, is_wicket, dismissal, shot_zone)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [matchId, seq, b.innings, b.overNo, b.ballInOver, b.isLegal, b.batter, b.bowler, b.runsBat, b.extras, b.extraType, b.isWicket, b.dismissal, b.shotZone],
+    );
+
+    const line = b.isWicket
+      ? `WICKET! ${b.batter} departs (${b.dismissal}) off ${b.bowler}.`
+      : b.runsBat === 6
+        ? `SIX! ${b.batter} launches ${b.bowler} deep into the stands over ${b.shotZone}!`
+        : b.runsBat === 4
+          ? `FOUR! ${b.batter} threads the ball cleanly through ${b.shotZone}.`
+          : b.extraType === 'wd'
+            ? `Wide ball from ${b.bowler}, 1 extra added.`
+            : b.runsBat === 0
+              ? `Dot ball. ${b.bowler} keeps it tight to ${b.batter}.`
+              : `${b.runsBat} run${b.runsBat > 1 ? 's' : ''} worked toward ${b.shotZone} by ${b.batter}.`;
+
+    await pool.query(
+      `INSERT INTO commentary (match_id, seq, line, source)
+       VALUES ($1,$2,$3,'template')
+       ON CONFLICT DO NOTHING`,
+      [matchId, seq, line],
+    );
+
+    overRuns.set(b.overNo, (overRuns.get(b.overNo) ?? 0) + b.runsBat + b.extras);
+    seq += 1;
+  }
+
+  for (const overNo of [1, 2, 3]) {
+    const runs = overRuns.get(overNo) ?? 0;
+    await pool.query(
+      `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,1,$2,'completed')
+       ON CONFLICT DO NOTHING`,
+      [matchId, overNo],
+    );
+    await pool.query(
+      `INSERT INTO over_results (match_id, innings, over_no, runs, bucket) VALUES ($1,1,$2,$3,$4)
+       ON CONFLICT DO NOTHING`,
+      [matchId, overNo, runs, bucketOf(runs)],
+    );
+  }
+
+  await pool.query(
+    `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,1,4,'open')
+     ON CONFLICT DO NOTHING`,
+    [matchId],
+  );
+
+  await pool.query(
+    `UPDATE matches SET next_seq = $1, score_snapshot = $2 WHERE id = $3`,
+    [seq, JSON.stringify(state), matchId],
+  );
+
+  await pool.query(
+    `INSERT INTO leaderboard (match_id, user_id, points) VALUES
+     ($1, $2, 23), ($1, $3, 16), ($1, $4, 13)
+     ON CONFLICT (match_id, user_id) DO NOTHING`,
+    [matchId, userIds.rheaId, userIds.fanId, userIds.kabirId],
+  );
+
+  for (const c of chatLines) {
+    await pool.query(
+      `INSERT INTO chat_messages (match_id, user_id, text, moderation) VALUES ($1, $2, $3, 'ok')`,
+      [matchId, c.userId, c.text],
+    );
+  }
+}
+
 async function seed(): Promise<void> {
   const adminHash = await bcrypt.hash(config.seedAdminPassword, 12);
   const fanHash = await bcrypt.hash(config.seedFanPassword, 12);
@@ -55,12 +195,17 @@ async function seed(): Promise<void> {
     [config.seedAdminEmail, adminHash],
   );
 
+  const fanEmail =
+    config.seedFanEmail.toLowerCase() === config.seedAdminEmail.toLowerCase()
+      ? 'fan@krikbuzz.dev'
+      : config.seedFanEmail;
+
   const fanRes = await pool.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, name, role)
      VALUES ($1, $2, 'Arjun Fan', 'fan')
      ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash
      RETURNING id`,
-    [config.seedFanEmail, fanHash],
+    [fanEmail, fanHash],
   );
 
   const rheaRes = await pool.query<{ id: string }>(
@@ -79,7 +224,6 @@ async function seed(): Promise<void> {
     [fanHash],
   );
 
-  // Seed matches across formats for rich ticker & format filters
   const matches = [
     {
       id: config.demoMatchId,
@@ -92,7 +236,6 @@ async function seed(): Promise<void> {
       venue: 'Wankhede Stadium, Mumbai',
       total_overs: 20,
       status: 'live',
-      score_snapshot: { innings: 1, runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 },
     },
     {
       id: 'eng-sa-odi',
@@ -105,7 +248,6 @@ async function seed(): Promise<void> {
       venue: "Lord's Cricket Ground, London",
       total_overs: 50,
       status: 'live',
-      score_snapshot: { innings: 1, runs: 248, wickets: 4, legalBalls: 252, overs: '42.0', runRate: 5.9 },
     },
     {
       id: 'nz-pak-test',
@@ -118,7 +260,6 @@ async function seed(): Promise<void> {
       venue: 'Basin Reserve, Wellington',
       total_overs: 90,
       status: 'live',
-      score_snapshot: { innings: 1, runs: 312, wickets: 6, legalBalls: 504, overs: '84.0', runRate: 3.71 },
     },
     {
       id: 'wi-sl-t20',
@@ -131,7 +272,6 @@ async function seed(): Promise<void> {
       venue: 'Kensington Oval, Bridgetown',
       total_overs: 20,
       status: 'scheduled',
-      score_snapshot: { innings: 1, runs: 0, wickets: 0, legalBalls: 0, overs: '0.0', runRate: 0 },
     },
   ];
 
@@ -140,102 +280,44 @@ async function seed(): Promise<void> {
       `INSERT INTO matches (id, team_a, team_b, team_a_short, team_b_short, format, series, venue, total_overs, status, next_seq, score_snapshot)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1,$11)
        ON CONFLICT (id) DO NOTHING`,
-      [m.id, m.team_a, m.team_b, m.team_a_short, m.team_b_short, m.format, m.series, m.venue, m.total_overs, m.status, JSON.stringify(m.score_snapshot)],
+      [
+        m.id,
+        m.team_a,
+        m.team_b,
+        m.team_a_short,
+        m.team_b_short,
+        m.format,
+        m.series,
+        m.venue,
+        m.total_overs,
+        m.status,
+        JSON.stringify(initialScoreState(1)),
+      ],
     );
   }
 
-  // Seed initial balls for demo match if empty
-  const existingBalls = await pool.query('SELECT count(*)::int AS cnt FROM balls WHERE match_id = $1', [config.demoMatchId]);
-  if ((existingBalls.rows[0]?.cnt ?? 0) === 0) {
-    let state = initialScoreState();
-    let seq = 1;
-    const overRuns = new Map<number, number>();
+  const userIds = {
+    rheaId: rheaRes.rows[0].id,
+    fanId: fanRes.rows[0].id,
+    kabirId: kabirRes.rows[0].id,
+  };
 
-    for (const b of DEMO_SEED_BALLS) {
-      state = applyBall(state, {
-        innings: b.innings,
-        runsBat: b.runsBat,
-        extras: b.extras,
-        isLegal: b.isLegal,
-        isWicket: b.isWicket,
-      });
+  await seedMatchBalls(config.demoMatchId, DEMO_SEED_BALLS, userIds, [
+    { userId: userIds.rheaId, text: 'What a blistering start by Sharma and Kohli at Wankhede!' },
+    { userId: userIds.kabirId, text: 'Calling 11+ runs in the 4th over!' },
+  ]);
 
-      await pool.query(
-        `INSERT INTO balls (match_id, seq, innings, over_no, ball_in_over, is_legal, batter, bowler, runs_bat, extras, extra_type, is_wicket, dismissal, shot_zone)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [config.demoMatchId, seq, b.innings, b.overNo, b.ballInOver, b.isLegal, b.batter, b.bowler, b.runsBat, b.extras, b.extraType, b.isWicket, b.dismissal, b.shotZone],
-      );
+  await seedMatchBalls('eng-sa-odi', ENG_SA_ODI_BALLS, userIds, [
+    { userId: userIds.rheaId, text: 'Root and Salt look effortless under the sun at Lord\'s!' },
+    { userId: userIds.kabirId, text: 'Big wicket by Jansen in that 2nd over.' },
+  ]);
 
-      const line = b.isWicket
-        ? `WICKET! ${b.batter} departs (${b.dismissal}) off ${b.bowler}.`
-        : b.runsBat === 6
-          ? `SIX! ${b.batter} launches ${b.bowler} deep into the stands over ${b.shotZone}!`
-          : b.runsBat === 4
-            ? `FOUR! ${b.batter} threads the ball cleanly through ${b.shotZone}.`
-            : b.extraType === 'wd'
-              ? `Wide ball from ${b.bowler}, 1 extra added.`
-              : b.runsBat === 0
-                ? `Dot ball. ${b.bowler} keeps it tight to ${b.batter}.`
-                : `${b.runsBat} run${b.runsBat > 1 ? 's' : ''} worked toward ${b.shotZone} by ${b.batter}.`;
+  await seedMatchBalls('nz-pak-test', NZ_PAK_TEST_BALLS, userIds, [
+    { userId: userIds.rheaId, text: 'Classic Williamson cover drive at Basin Reserve.' },
+    { userId: userIds.kabirId, text: 'Ravindra looking super composed against spin.' },
+  ]);
 
-      await pool.query(
-        `INSERT INTO commentary (match_id, seq, line, source)
-         VALUES ($1,$2,$3,'template')
-         ON CONFLICT DO NOTHING`,
-        [config.demoMatchId, seq, line],
-      );
-
-      overRuns.set(b.overNo, (overRuns.get(b.overNo) ?? 0) + b.runsBat + b.extras);
-      seq += 1;
-    }
-
-    for (const overNo of [1, 2, 3]) {
-      const runs = overRuns.get(overNo) ?? 0;
-      await pool.query(
-        `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,1,$2,'completed')
-         ON CONFLICT DO NOTHING`,
-        [config.demoMatchId, overNo],
-      );
-      await pool.query(
-        `INSERT INTO over_results (match_id, innings, over_no, runs, bucket) VALUES ($1,1,$2,$3,$4)
-         ON CONFLICT DO NOTHING`,
-        [config.demoMatchId, overNo, runs, bucketOf(runs)],
-      );
-    }
-
-    // Over 4 starts open for predictions!
-    await pool.query(
-      `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,1,4,'open')
-       ON CONFLICT DO NOTHING`,
-      [config.demoMatchId],
-    );
-
-    await pool.query(
-      `UPDATE matches SET next_seq = $1, score_snapshot = $2 WHERE id = $3`,
-      [seq, JSON.stringify(state), config.demoMatchId],
-    );
-
-    // Seed leaderboard entries
-    const fanId = fanRes.rows[0].id;
-    const rheaId = rheaRes.rows[0].id;
-    const kabirId = kabirRes.rows[0].id;
-
-    await pool.query(
-      `INSERT INTO leaderboard (match_id, user_id, points) VALUES
-       ($1, $2, 23), ($1, $3, 16), ($1, $4, 13)
-       ON CONFLICT (match_id, user_id) DO NOTHING`,
-      [config.demoMatchId, rheaId, fanId, kabirId],
-    );
-
-    await pool.query(
-      `INSERT INTO chat_messages (match_id, user_id, text, moderation) VALUES
-       ($1, $2, 'What a blistering start by Sharma and Kohli at Wankhede!', 'ok'),
-       ($1, $3, 'Calling 11+ runs in the 4th over!', 'ok')`,
-      [config.demoMatchId, rheaId, kabirId],
-    );
-  }
-
-  console.log('[seed] complete');
+  console.log('[seed] complete (all live matches populated with event-sourced ball logs)');
 }
 
 seed()
