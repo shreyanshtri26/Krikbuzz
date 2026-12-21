@@ -1,190 +1,268 @@
-# Krikbuzz Live 🏏
+# Krikbuzz Live
 
-A real-time cricket match centre: a live scoreboard, a ball-by-ball feed, over predictions, a leaderboard, fan chat and "Ask the match". Every ball reaches every connected fan in under a second, and a fan who reconnects catches up without missing a ball.
+A real-time cricket match centre featuring a live scoreboard, ball-by-ball commentary feed, wagon wheel, over predictions, leaderboard, moderated fan chat, and grounded "Ask the Match" Q&A. Every ball commits inside a Postgres transaction, fans out in under a second over WebSockets, and replays seamlessly on reconnect without gaps or duplicates.
 
-> Design details (HLD/LLD diagrams, data model, ACID, fault tolerance, caching, scaling, trade-offs) are in **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
+Design and architecture details (HLD, LLD, ER diagrams, ACID properties, fault tolerance, caching, scaling, and trade-offs) live in **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
 
 ---
 
-## Architecture at a glance
+## Live Deployments
+
+| Layer | Host | URL |
+|---|---|---|
+| Frontend (`apps/web`) | Vercel (auto-connected to GitHub) | https://krikbuzz.vercel.app |
+| Backend API (`apps/server`) | Neon Functions (`nodejs24`, `aws-ap-southeast-1`) | https://br-blue-term-birm2w7l-krikbuzz.compute.c-5.ap-southeast-1.aws.neon.tech |
+| WebSocket Feed | Neon Functions (`upgradeWebSocket`) | `wss://br-blue-term-birm2w7l-krikbuzz.compute.c-5.ap-southeast-1.aws.neon.tech/ws` |
+| Database | Neon Lakebase Postgres 18 | Managed (`cold-sea-11845503`) |
+
+---
+
+## Architecture at a Glance
 
 ```mermaid
 flowchart LR
-  W[React PWA] -- REST --> LB[Load balancer]
-  W -- WSS /ws --> LB
-  LB --> N1[Node API + WS hub #1] & N2[Node API + WS hub #2]
-  N1 & N2 --> PG[(Postgres)]
-  N1 & N2 <--> RD[(Redis pub/sub + cache)]
+  W[React PWA - Beige & Orange UI] -- HTTPS REST --> N[Neon Functions / Node API]
+  W -- WSS /ws --> N
+  N --> PG[(Postgres 16/18)]
+  N <--> RD[(Redis 7 pub/sub, streams, cache)]
+  N --> LLM[[Groq primary / Gemini fallback]]
   SIM[Ball simulator] --> PG
   SIM --> RD
-  RD --> AI[AI worker] --> LLM[[LLM]]
+  RD --> AI[AI commentary & summary]
   RD --> SC[Over scorer] --> PG
-  RD --> PU[Push worker]
+  RD --> PU[Web Push worker]
 ```
 
-**Stack:** React + Vite (PWA) · Node 22 + Express · `ws` · Postgres 16 · Redis 7 · Groq / Gemini (pluggable) · Vitest + Supertest · Docker Compose
+**Dual Deployment Topology**
+- **Cloud (Vercel + Neon):** `apps/web` runs on Vercel; `apps/server/src/neon-entry.ts` runs as a Neon Function (Hono + `@neon/functions` `upgradeWebSocket` + `attachDatabasePool`) with cross-isolate Postgres polling and 25 s keepalive pings.
+- **Self-Hosted / Multi-Hub (Docker Compose):** `docker-compose.yml` runs `postgres`, `redis`, two stateless API/WS hubs (`api1`, `api2`) behind sticky-free Nginx, a separate `worker` process, and `web`.
 
-### Repository layout
+**Stack:** React 18 + Vite + Tailwind CSS (PWA) | Node 22/24 + Express / Hono | `ws` + `@neon/functions` | Postgres 16/18 | Redis 7 | Groq (`openai/gpt-oss-20b`) + Gemini (`gemini-flash-lite-latest`) | Vitest + Supertest | Docker Compose
 
-```
+---
+
+## Design System (Beige & Orange)
+
+| Token | Hex | Purpose |
+|---|---|---|
+| Primary Canvas | `#F7F3EB` | Sunlit Parchment Beige base canvas |
+| Card / Surface | `#EBE3D5` | Warm Sand scorecards, ticker, navigation |
+| Alternating Row | `#EFE9DD` | Batting/bowling table striping |
+| Subtle Border | `#D6CBB9` | Muted Sandstone outlines and dividers |
+| Brand Accent | `#E05A2B` | Terracotta Boundary Orange CTAs, tabs, 4s/6s/W/50/100 highlights |
+| Hover Accent | `#C2481D` | Deep Burnt Orange interactive hover state |
+| Pitch Green | `#2E6F40` | Reserved strictly for LIVE pulse badges, win probability bar, and wagon wheel |
+| Primary Text | `#1C1E21` | Pavilion Charcoal headlines, team names, scores |
+| Muted Text | `#6B635B` | Willow Taupe overs, strike rates, venues, timestamps |
+
+Custom assets:
+- Hero backdrop: `apps/web/public/images/hero-stadium.jpg` (16:9 minimalist sunlit stadium illustration leaving the left/center low-contrast for crisp charcoal typography)
+- Brand logo & tab favicon: `apps/web/src/components/KrikbuzzLogo.tsx` and `apps/web/public/favicon.svg` (Pavilion Charcoal outline, Terracotta-to-Burnt-Orange gradient, warm parchment specular highlights)
+
+---
+
+## Repository Layout
+
+```text
 krikbuzz/
-├─ apps/
-│  ├─ server/
-│  │  ├─ src/
-│  │  │  ├─ http/        routes/*, middleware/* (auth, role, validate, rateLimit, errors)
-│  │  │  ├─ ws/          hub.ts (rooms, replay, backpressure)
-│  │  │  ├─ domain/      scoreboard, predictions, overs, ask-validator (pure, unit tested)
-│  │  │  ├─ infra/       db/tx, repos/*, bus, cache, queue, llm/*, lock
-│  │  │  ├─ workers/     simulator, commentary, overScorer, summary, push
-│  │  │  └─ main.ts      entrypoint (ROLE=api|worker|all)
-│  │  ├─ migrations/
-│  │  └─ test/           unit/*, contract/*, load/ws-50-clients.ts
-│  └─ web/
-│     └─ src/            components/*, hooks/useMatchSocket, hooks/useApi, sw.ts
-├─ docker-compose.yml    postgres, redis, api x2, worker, web, nginx
-├─ .env.example
-├─ README.md
-└─ ARCHITECTURE.md
+|-- apps/
+|   |-- server/
+|   |   |-- src/
+|   |   |   |-- http/         routes/*, middleware/* (auth, role, validate, rateLimit, errors)
+|   |   |   |-- ws/           hub.ts (rooms, subscribe-buffer-replay, backpressure)
+|   |   |   |-- domain/       scoreboard, predictions, overs, ask-validator (pure, unit tested)
+|   |   |   |-- infra/        db/tx, repos/*, bus, cache, queue, llm/*, lock
+|   |   |   |-- workers/      simulator, commentary, overScorer, summary, push
+|   |   |   |-- scripts/      migrate.ts, seed.ts, cleanupTestData.ts
+|   |   |   |-- main.ts       multi-process entrypoint (ROLE=api|worker|all)
+|   |   |   `-- neon-entry.ts Neon Functions entrypoint (Hono + WSS upgrade)
+|   |   |-- migrations/       001_init.sql
+|   |   `-- test/             unit/*, contract/*, integration/live.ts, load/ws-50-clients.ts
+|   `-- web/
+|       |-- public/           favicon.svg, manifest.webmanifest, sw.js, images/hero-stadium.jpg
+|       |-- src/              components/*, hooks/useMatchSocket, hooks/useApi, hooks/useAuth
+|       `-- vercel.json       Vercel SPA rewrite and SW cache headers
+|-- nginx/                    sticky-free reverse proxy config for 2 WS hubs
+|-- docker-compose.yml        postgres, redis, api1, api2, worker, nginx, web
+|-- .env.example
+|-- ARCHITECTURE.md
+`-- README.md
 ```
 
 ---
 
-## Setup
+## Local Setup
 
 ### Prerequisites
-Node 22+, Docker (for Postgres and Redis), and one LLM API key (Groq has a free tier).
+- Node.js 22+
+- Docker Desktop (for local Postgres and Redis)
+- Optional: Groq and/or Gemini API key (without keys, the app runs cleanly on grounded SQL tool templates and deterministic commentary)
 
-### Quick start (Docker, everything)
-```bash
-cp .env.example .env          # set LLM_API_KEY and JWT_SECRET
-docker compose up --build     # postgres, redis, 2 API/WS nodes behind nginx, worker, web
-# web:  http://localhost:5173
-# api:  http://localhost:8080/api/health  → {"status":"ok"}
-```
-
-### Local dev (hot reload)
+### 1. Environment Configuration
 ```bash
 cp .env.example .env
+```
+Key variables in `.env`:
+- `JWT_SECRET` — long random string for HS256 JWT signing
+- `DATABASE_URL` — Postgres connection string (`postgres://krikbuzz:krikbuzz@localhost:5433/krikbuzz` when using non-conflicting local port `5433`)
+- `REDIS_URL` — Redis URL (leave empty to activate in-memory pub/sub and rate-limiter fallback)
+- `GROQ_API_KEY` — primary LLM key (`LLM_MODEL=openai/gpt-oss-20b`)
+- `GEMINI_API_KEY` — automatic failover LLM key (`GEMINI_MODEL=gemini-flash-lite-latest`)
+- `LLM_API_KEY` — optional single-provider override (not required when `GROQ_API_KEY` or `GEMINI_API_KEY` is set)
+- `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` / `API_HOST_PORT` / `WEB_HOST_PORT` — optional host-port overrides
+
+### 2. Run Locally (Hot Reload)
+```bash
 docker compose up -d postgres redis
 npm install
 npm run db:migrate && npm run db:seed
-npm run dev                   # server (api + worker) and web together
+npm run dev
+# Web UI: http://localhost:5173
+# API:    http://localhost:8080/api/health (or PORT from .env)
 ```
 
-### Scripts
-| Command | What it does |
-|---|---|
-| `npm run dev` | Server and web with hot reload |
-| `npm test` | Unit and contract tests |
-| `npm run test:load` | 50 WebSocket clients, asserts every ball arrives within 1 s |
-| `npm run test:integration` | Live end-to-end API, RBAC, prediction `409`, chat `422`/`429`, Ask AI, WS replay |
-| `npm run db:migrate` / `db:seed` | Schema, demo match, test users |
-| `npm run start:api` / `start:worker` | Production entrypoints (`ROLE=api` / `ROLE=worker`) |
+### 3. Run Full Multi-Hub Stack (Docker)
+```bash
+docker compose up --build
+```
 
 ---
 
-## Test logins
+## Scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Run server (`ROLE=all`) and web dev server with hot reload |
+| `npm run build` | TypeScript compile server and Vite production build web |
+| `npm test` | Run Vitest unit and stateless API contract tests |
+| `npm run test:load` | Connect 50 WebSocket clients and assert p99 fan-out spread under 1 s |
+| `npm --workspace apps/server run test:integration` | Run live API, RBAC, prediction `409`, chat `422`/`429`, Ask AI, and WS replay checks |
+| `npm run db:migrate` | Apply SQL migrations from `apps/server/migrations/` |
+| `npm run db:seed` | Seed accounts, 4 matches across T20/ODI/TEST, full ball logs, leaderboards, and chat |
+| `npm --workspace apps/server run db:cleanup` | Remove synthetic test chat messages and temporary integration-test users |
+| `npm run start:api` / `npm run start:worker` | Production entrypoints (`ROLE=api` / `ROLE=worker`) |
+
+---
+
+## Seeded Test Accounts
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | `admin@krikbuzz.dev` | `Admin@12345` |
-| Fan | `fan@krikbuzz.dev` | `Fan@12345` |
+| Admin | `admin@krikbuzz.dev` (overridable via `SEED_ADMIN_EMAIL`) | `Admin@12345` |
+| Fan | `fan@krikbuzz.dev` (overridable via `SEED_FAN_EMAIL`) | `Fan@12345` |
 
-The seed creates both accounts (overridable in `.env`). Signup always creates a `fan`.
+Signup (`POST /api/auth/signup`) always creates a `fan`. Admin role is re-read from Postgres on admin routes. If `SEED_ADMIN_EMAIL` and `SEED_FAN_EMAIL` match, the seed script preserves `fan@krikbuzz.dev` to avoid colliding on the `UNIQUE(email)` constraint.
+
+## Seeded Matches
+
+| ID | Match | Format | Status |
+|---|---|---|---|
+| `demo` | India vs Australia | T20 | live (full event-sourced ball log, commentary, overs, leaderboard, chat) |
+| `eng-sa-odi` | England vs South Africa | ODI | live (full event-sourced ball log, commentary, overs, leaderboard, chat) |
+| `nz-pak-test` | New Zealand vs Pakistan | TEST | live (full event-sourced ball log, commentary, overs, leaderboard, chat) |
+| `wi-sl-t20` | West Indies vs Sri Lanka | T20 | scheduled (pre-match fixture) |
 
 ---
 
-## API (contract, names kept exactly)
+## API Contract
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
 | GET | `/api/health` | none | `{ "status": "ok" }` |
-| GET | `/api/health/deep` | none | `{ status, checks: { postgres, redis, llmCircuit } }` |
-| POST | `/api/auth/signup` `{email,password,name}` | none | `{ token, user }` |
-| POST | `/api/auth/login` `{email,password}` | none | `{ token, user }` |
-| GET | `/api/matches` | none | `[ { id, teams, status, score } ]` |
-| GET | `/api/matches/:id/balls?since=<seq>` | none | `{ "balls": [...] }` with every ball where `seq > since`, in order |
-| WS | `/ws?matchId=<id>&since=<seq>` | optional | missed balls in order, then live `{ "type":"ball", "seq":n, ... }` |
+| GET | `/api/health/deep` | none | `{ status, checks: { postgres, redis/runtime, llmCircuit } }` |
+| POST | `/api/auth/signup` `{email,password,name}` | none | `201` `{ token, user }` |
+| POST | `/api/auth/login` `{email,password}` | none | `200` `{ token, user }` |
+| GET | `/api/auth/me` | bearer | `200` `{ user }` |
+| GET | `/api/matches` | none | `[ { id, teams, format, series, venue, totalOvers, status, score, nextSeq } ]` |
+| GET | `/api/matches/:id/balls?since=<seq>` | none | `{ "balls": [...] }` where `seq > since`, ascending |
+| GET | `/api/matches/:id/scorecard` | none | Full batting, bowling, wickets, innings summaries, and prediction window |
+| WS | `/ws?matchId=<id>&since=<seq>` | optional | Missed balls in order, then live `{ "type":"ball", "seq":n, ... }` |
 | POST | `/api/matches/:id/predictions` `{innings, over, bucket}` | fan | `201`, `409 over_locked`, `409 already_predicted` |
-| GET | `/api/matches/:id/leaderboard` | none | `{ entries:[{user, points}] }` |
-| POST | `/api/matches/:id/chat` `{text}` | fan | `201`, `429` rate limit (5 per 10 s), `422` blocked by moderation |
-| POST | `/api/matches/:id/ask` `{question}` | fan | `{ "answer": "..." }` |
-| POST | `/api/matches/:id/simulate` | **admin** | `202`, `403` for fans |
+| GET | `/api/matches/:id/predictions/me` | bearer | User picks and recent over results |
+| GET | `/api/matches/:id/leaderboard` | none | `{ entries: [{ user, points }] }` |
+| GET | `/api/matches/:id/chat` | none | Recent 50 moderated chat messages |
+| POST | `/api/matches/:id/chat` `{text}` | fan | `201`, `429` rate limit (5 per 10 s), `422` moderation blocked |
+| POST | `/api/matches/:id/ask` `{question}` | fan | `{ answer, sources, refused }` |
+| POST | `/api/matches/:id/simulate` | admin | `202`, `403` for fans |
+| GET | `/api/push/public-key` | none | `{ publicKey }` |
+| POST | `/api/push/subscribe` | bearer | `201` `{ subscribed: true }` |
 
-`bucket` is one of `"0-5"`, `"6-10"`, `"11+"`. Scoring gives 10 points for the exact bucket and 3 for the adjacent one.
+Prediction buckets: `"0-5"`, `"6-10"`, `"11+"`. Scoring awards 10 points for an exact bucket match, 3 points for an adjacent bucket, and 0 otherwise.
 
-**Ask the match tool names:** `get_scoreboard`, `get_batting_stats`, `get_bowling_stats`, `get_top_scorer`, `get_over_summary`, `get_recent_balls`, `get_wickets`.
+**Ask the Match fixed tool names:** `get_scoreboard`, `get_batting_stats`, `get_bowling_stats`, `get_top_scorer`, `get_over_summary`, `get_recent_balls`, `get_wickets`.
 
 ---
 
-## How it works (walkthrough answers)
+## Core Design Walkthrough
 
-**How does a reconnecting fan get missed balls?**
-Every ball has a gap-free integer `seq` per match, enforced by `UNIQUE(match_id, seq)` and allocated under a row lock. The client stores `lastSeq` and reconnects to `/ws?matchId=demo&since=lastSeq`. The hub **subscribes first** and buffers live balls, **then** replays `seq > since` from the Redis ZSET (falling back to Postgres), **then** flushes the buffer, dropping anything at or below the last replayed `seq`. The client also dedups, and if it ever sees a gap it fills it through `GET /balls?since=`.
+**How does a reconnecting fan avoid missing a ball?**
+Every ball receives a gap-free integer `seq` per match enforced by `UNIQUE(match_id, seq)` under a `FOR UPDATE` row lock on `matches`. The client tracks `lastSeq` and reconnects to `/ws?matchId=<id>&since=<lastSeq>`. The Node hub subscribes to the room first and buffers live events, replays `seq > since` from the Redis ZSET (falling back to Postgres), flushes the buffer dropping `seq <= lastReplayed`, and switches to live mode. On the client, any detected gap triggers `GET /api/matches/:id/balls?since=<lastSeq>`.
 
-**How do you stop the AI from inventing stats?**
-(1) Ask answers only through fixed SQL tools. The LLM never sees raw tables or the internet. (2) Temperature is 0 and the prompt requires a refusal when the data can't answer. (3) A **numeric validator** extracts every number in the answer and rejects the answer if any number is missing from the tool outputs, replacing it with a refusal. Commentary gets only the current ball's JSON, goes through the same validator, and falls back to a template.
+**How is AI output kept grounded?**
+Ask the Match executes only the 7 fixed SQL tools. Temperature is `0`, tool calls are capped, and a post-generation regex numeric validator extracts every number in the reply and verifies it appears in the concatenated tool outputs. Any hallucinated number or out-of-scope prompt is replaced with `"I can't answer that from this match's data."`. Commentary receives only the single ball JSON plus current score and falls back to deterministic templates on validation failure or provider outage.
+
+**How does LLM failover work?**
+`apps/server/src/infra/llm/index.ts` reads `GROQ_API_KEY` (`openai/gpt-oss-20b`) as primary and fails over automatically to `GEMINI_API_KEY` (`gemini-flash-lite-latest`), protected by a 30 s circuit breaker after 5 consecutive failures. Each blocking Redis Stream consumer (`XREADGROUP BLOCK 2000`) uses a dedicated duplicated Redis connection so pub/sub, caching, and rate limiting are never blocked.
 
 **What breaks first at 100,000 fans?**
-The **reconnect storm**: after a blip, 100k `since` queries arrive at once. Mitigations are serving replay from the Redis cache, single-flight coalescing of identical ranges, client jitter and PgBouncer. Next comes per-node fan-out CPU, which needs more hub nodes and pre-serialised messages. Full table in [ARCHITECTURE.md §9.2](./ARCHITECTURE.md#92-what-breaks-first-at-100000-fans).
+The reconnect storm: simultaneous `since` queries saturate Postgres. Mitigations include Redis ZSET replay, single-flight coalescing per node, jittered client backoff, and PgBouncer. Per-node socket fan-out CPU follows next (mitigated by serializing once per room and scaling hub replicas). See [ARCHITECTURE.md](./ARCHITECTURE.md) section 9.2.
 
 ---
 
-## Feature status
+## Feature Status
 
-Legend: ✅ done · 🟡 partial · ⬜ planned
+Legend: [DONE] complete | [PARTIAL] partial | [PLANNED] planned
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| M1 | Auth and roles (fan/admin, server-enforced) | ✅ | JWT, bcrypt (cost 12), `requireRole` re-reads DB |
-| M2 | Sequenced ball log, scoreboard (legal balls, run rate) | ✅ | `domain/scoreboard.applyBall` pure + unit tests |
-| M3 | WS fan-out < 1 s, reconnect replay in order | ✅ | subscribe → buffer → replay → flush with dedup |
-| M4 | Predictions: lock, one per over, scoring, live leaderboard | ✅ | DB unique, `FOR SHARE` lock, idempotent scorer |
-| M5 | Chat: realtime, 5 per 10 s limit, AI moderation (422) | ✅ | Redis sliding window + in-memory fallback, blocklist + LLM |
-| M6a | AI commentary per ball, non-blocking | ✅ | Stream worker, template fallback |
-| M6b | Ask the match, grounded, refuses unknowns | ✅ | 7 fixed SQL tools + numeric validator |
-| M7 | Responsive, loading/empty/error states, a11y basics | ✅ | Beige & Orange UI, `aria-live` scoreboard, keyboard nav |
-| G1 | 2 WS hub instances via Redis pub/sub | ✅ | docker compose `api1`/`api2` behind nginx |
-| G2 | AI innings summary with 3 highlights | ✅ | `summaryWorker` |
-| B1 | Push notifications for wickets | ✅ | Web Push (VAPID), `pushWorker` |
-| B2 | Offline PWA scorecard | ✅ | Service worker (`public/sw.js`), stale-while-revalidate |
-| B3 | Voice "Ask the match" | ✅ | Web Speech API (`SpeechRecognition`), text fallback |
-
-Update this table as each feature lands.
+| M1 | Auth and roles (fan/admin, server-enforced) | [DONE] | JWT HS256, bcrypt cost 12, DB role re-check on admin routes |
+| M2 | Sequenced ball log and scoreboard math | [DONE] | `domain/scoreboard.applyBall` pure reducer + unit tests |
+| M3 | WS fan-out < 1 s and ordered reconnect replay | [DONE] | Subscribe, buffer, replay, flush with dedup |
+| M4 | Predictions lock, uniqueness, scoring, leaderboard | [DONE] | `UNIQUE` constraint, `FOR SHARE` lock, idempotent scorer |
+| M5 | Realtime chat with 5/10 s limit and moderation | [DONE] | Sliding window (Redis + in-memory), blocklist + LLM (`422`) |
+| M6a | Non-blocking AI ball commentary | [DONE] | Stream worker with numeric check and template fallback |
+| M6b | Grounded Ask the Match Q&A | [DONE] | 7 fixed SQL tools, Groq/Gemini failover, numeric validator |
+| M7 | Responsive UI, states, accessibility | [DONE] | Beige & Orange design system, `aria-live` scoreboard, keyboard focus |
+| G1 | Two WS hub instances behind Nginx | [DONE] | `docker-compose.yml` (`api1`, `api2`, `nginx`) |
+| G2 | AI innings summary (3 highlights) | [DONE] | `summaryWorker` over `stream:innings_end` |
+| B1 | Web Push wicket notifications | [DONE] | VAPID setup, `pushWorker`, dead-endpoint cleanup (`410`) |
+| B2 | Offline PWA scorecard | [DONE] | `public/sw.js` stale-while-revalidate caching + manifest |
+| B3 | Voice Ask the Match | [DONE] | Web Speech API (`SpeechRecognition`) with text fallback |
 
 ---
 
-## Testing
+## Verified Test Results
 
-- **Unit:** scoreboard math (wides and no-balls don't count as legal balls, run rate), prediction bucket and points, ask numeric validator, rate limiter window.
-- **Contract (Supertest):** every endpoint above, including exact response shapes, status codes, `403` on admin routes for fans, `409` double prediction, `422` moderation, `429` rate limit.
-- **Realtime:** reconnect with `since` gives an ordered and complete set with no duplicates. `test:load` runs 50 clients across 2 hubs and asserts p99 under 1 s.
-- **Latest verified results:** `npm test` **19/19 passed** · `test:integration` **all live checks passed** (Postgres + Redis) · `test:load` **50 WS clients, 52 full-fanout balls, p99 spread = 181 ms, 0 errors**.
-
-## Deployment
-
-- **Frontend (`apps/web`):** Deployed on Vercel at [https://krikbuzz.vercel.app](https://krikbuzz.vercel.app) (connected to GitHub, wired to Neon Functions).
-- **Backend (`apps/server`):** Deployed on **Neon Functions** (`cold-sea-11845503`, `aws-ap-southeast-1`) next to Lakebase Postgres:
-  - API: `https://br-blue-term-birm2w7l-krikbuzz.compute.c-5.ap-southeast-1.aws.neon.tech`
-  - WebSocket: `wss://br-blue-term-birm2w7l-krikbuzz.compute.c-5.ap-southeast-1.aws.neon.tech/ws`
-  - Entrypoint: [apps/server/src/neon-entry.ts](apps/server/src/neon-entry.ts) (`@neon/functions` + Hono + `upgradeWebSocket` + `attachDatabasePool`)
-  - Self-hosted Docker Compose (`docker-compose.yml`) remains available for multi-hub Redis pub/sub deployments.
+- `npm run build`: passed cleanly (`@krikbuzz/server` `tsc` and `@krikbuzz/web` `tsc -b && vite build`).
+- `npm test`: **3 test files passed, 19/19 tests passed** (`domain`, `rateLimit`, stateless `api` contract).
+- `test:integration` (Local Postgres + Redis): **all 10 checks passed** (health, deep health, auth login, fan `403`, signup, prediction `201`/`409`, chat `422`/`429`, Ask SQL + refusal, admin `202`, WS `since` replay).
+- `test:integration` (Neon Functions + Lakebase Postgres): **all 10 checks passed** including WSS replay (`seq 6..25`).
+- `npm run test:load`: **50 WS clients, 52 full-fanout balls, p99 spread = 181 ms, 0 errors**.
+- Playwright E2E (`apps/server/test/e2e/verify-ui.mjs`): **passed on both `http://localhost:5173` and `https://krikbuzz.vercel.app`** — title, `/favicon.svg`, enhanced header logo, hero illustration, format filters, all 4 matches (`IND`, `ENG`, `NZ`, `WI`), innings tabs with 0 duplicate batters, 360px mobile overflow `false`, 0 console errors, 0 failed requests.
+- Live Groq (`openai/gpt-oss-20b`) and Gemini (`gemini-flash-lite-latest`): both verified `200 OK` and serving grounded Ask the Match responses on local and Neon.
 
 ---
 
-## AI usage log
+## Git Workflow
 
-### In the product
-| Feature | Model / provider | Input | Guardrail |
+Development follows small feature commits on `dev`, merged into `main` every 5 commits (`git merge --no-ff dev`).
+
+---
+
+## AI Usage Log
+
+### In the Product
+
+| Feature | Model / Provider | Input | Guardrail |
 |---|---|---|---|
-| Ball commentary | `LLM_MODEL` (Groq by default) | Single ball JSON and score only | Numeric validator, template fallback, async |
-| Ask the match | same | Question plus tool results | Fixed tools, temperature 0, numeric validator, refusal |
-| Chat moderation | same | Message text | Blocklist pre-filter, 1.5 s timeout, 422 on flag |
-| Innings summary | same | Tool-derived innings stats | JSON schema, numeric validator |
+| Ball commentary | Groq `openai/gpt-oss-20b` (Gemini `gemini-flash-lite-latest` fallback) | Single ball JSON + current score | Numeric validator, template fallback, async |
+| Ask the Match | Same | User question + 7 fixed SQL tool outputs | Temp 0, numeric validator, strict refusal |
+| Chat moderation | Same | Chat text | Blocklist pre-filter, 2.5 s timeout, `422` on flag |
+| Innings summary | Same | Tool-derived innings stats | JSON array schema, numeric validator |
 
-### In development
-| Date | Tool | Used for |
+### In Development
+
+| Date | Tool | Used For |
 |---|---|---|
-| 2026-12-21 | Claude Code (Claude Opus 5.5) | Drafted README.md, ARCHITECTURE.md (HLD/LLD/ER/sequence diagrams) and .env.example |
-
-Add a row for each meaningful AI-assisted change: what was generated, and what was reviewed or changed by hand.
+| 2026-12-21 | Claude Code | Drafted initial `README.md`, `ARCHITECTURE.md`, and `.env.example` |
+| 2026-12-21 | Antigravity | Full-stack implementation, Beige & Orange UI + hero illustration + logo, Neon Functions + Vercel deployment, live Redis/LLM bug fixes, multi-match seeding, tests, and documentation |
