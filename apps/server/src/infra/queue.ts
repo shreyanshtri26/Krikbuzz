@@ -76,15 +76,35 @@ export function startStreamConsumer(opts: ConsumerOptions): () => void {
   localQueueBus.on(stream, localHandler);
 
   const deliveryCounts = new Map<string, number>();
+  // Each blocking XREADGROUP consumer MUST use its own Redis connection so it never
+  // blocks shared commands (pub/sub, cache, rate limiting) or other consumer groups.
+  let dedicatedRedis: ReturnType<NonNullable<ReturnType<typeof getRedis>>['duplicate']> | null = null;
+
+  const ensureDedicated = () => {
+    const base = getRedis();
+    if (!base) return null;
+    if (!dedicatedRedis) {
+      dedicatedRedis = base.duplicate({
+        maxRetriesPerRequest: null,
+        enableReadyCheck: true,
+        retryStrategy: (times) => Math.min(times * 250, 3000),
+      });
+      dedicatedRedis.on('error', (err) => {
+        console.warn(`[queue:${group}] redis error:`, err.message);
+      });
+    }
+    return dedicatedRedis;
+  };
 
   const runLoop = async () => {
+    const redis = ensureDedicated();
+    if (!redis) return;
     await ensureConsumerGroup(stream, group);
 
     let lastClaimAt = Date.now();
     while (!stopped) {
-      const redis = getRedis();
-      if (!redis || redis.status !== 'ready') {
-        await new Promise((r) => setTimeout(r, 1000));
+      if (redis.status !== 'ready') {
+        await new Promise((r) => setTimeout(r, 500));
         continue;
       }
 
@@ -131,7 +151,7 @@ export function startStreamConsumer(opts: ConsumerOptions): () => void {
         if (msg.includes('NOGROUP')) {
           await ensureConsumerGroup(stream, group);
         } else if (!stopped) {
-          await new Promise((r) => setTimeout(r, 1000));
+          await new Promise((r) => setTimeout(r, 500));
         }
       }
     }
@@ -188,5 +208,9 @@ export function startStreamConsumer(opts: ConsumerOptions): () => void {
   return () => {
     stopped = true;
     localQueueBus.off(stream, localHandler);
+    if (dedicatedRedis) {
+      void dedicatedRedis.quit().catch(() => dedicatedRedis?.disconnect());
+      dedicatedRedis = null;
+    }
   };
 }
