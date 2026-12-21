@@ -276,7 +276,13 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
       isWicket: delivery.isWicket,
     });
 
-    const seq = match.next_seq;
+    // Self-heal: if next_seq ever lags the ball log (e.g. a re-seed raced the simulator),
+    // every INSERT would hit UNIQUE(match_id, seq) forever and freeze the match. Safe under FOR UPDATE.
+    const maxSeqRes = await client.query<{ max_seq: number }>(
+      `SELECT COALESCE(MAX(seq), 0)::int AS max_seq FROM balls WHERE match_id = $1`,
+      [matchId],
+    );
+    const seq = Math.max(match.next_seq, (maxSeqRes.rows[0]?.max_seq ?? 0) + 1);
     const insertRes = await client.query(
       `INSERT INTO balls (
          match_id, seq, innings, over_no, ball_in_over, is_legal,

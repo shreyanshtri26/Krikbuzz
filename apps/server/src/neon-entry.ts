@@ -389,8 +389,8 @@ function startRoomTimers(room: RoomState): void {
         if (sim) {
           await processSimulatedBallSideEffects(room, room.matchId, sim);
         }
-      } catch {
-        // retry next tick
+      } catch (err) {
+        console.error('[demo-sim] tick failed:', (err as Error).message);
       } finally {
         room.simBusy = false;
       }
