@@ -163,8 +163,12 @@ Update this table as each feature lands.
 
 ## Deployment
 
-- **Frontend (`apps/web`):** Deployed on Vercel at [https://krikbuzz.vercel.app](https://krikbuzz.vercel.app) (connected to GitHub).
-- **Backend (`apps/server`):** Requires a persistent host (Docker Compose / Railway / Render / Fly.io) for Express + WebSockets (`ws`) + background workers + Postgres + Redis. Set `VITE_API_URL` and `VITE_WS_URL` in Vercel project settings once hosted.
+- **Frontend (`apps/web`):** Deployed on Vercel at [https://krikbuzz.vercel.app](https://krikbuzz.vercel.app) (connected to GitHub, wired to Neon Functions).
+- **Backend (`apps/server`):** Deployed on **Neon Functions** (`cold-sea-11845503`, `aws-ap-southeast-1`) next to Lakebase Postgres:
+  - API: `https://br-blue-term-birm2w7l-krikbuzz.compute.c-5.ap-southeast-1.aws.neon.tech`
+  - WebSocket: `wss://br-blue-term-birm2w7l-krikbuzz.compute.c-5.ap-southeast-1.aws.neon.tech/ws`
+  - Entrypoint: [apps/server/src/neon-entry.ts](apps/server/src/neon-entry.ts) (`@neon/functions` + Hono + `upgradeWebSocket` + `attachDatabasePool`)
+  - Self-hosted Docker Compose (`docker-compose.yml`) remains available for multi-hub Redis pub/sub deployments.
 
 ---
 
