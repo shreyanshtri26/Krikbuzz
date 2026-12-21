@@ -1,0 +1,289 @@
+import {
+  getAllBallsForMatch,
+  getMatchById,
+  getRecentBalls,
+  type BallRow,
+} from '../repos/balls.js';
+import { formatOvers, rebuildScore } from '../../domain/scoreboard.js';
+
+export interface BattingStat {
+  batter: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  dismissal: string | null;
+  innings: number;
+}
+
+export interface BowlingStat {
+  bowler: string;
+  legalBalls: number;
+  overs: string;
+  runs: number;
+  wickets: number;
+  economy: number;
+  innings: number;
+}
+
+function computeBattingStats(balls: BallRow[], innings?: number): BattingStat[] {
+  const map = new Map<string, BattingStat>();
+  for (const b of balls) {
+    if (innings && b.innings !== innings) continue;
+    const key = `${b.innings}:${b.batter}`;
+    const existing = map.get(key) ?? {
+      batter: b.batter,
+      runs: 0,
+      balls: 0,
+      fours: 0,
+      sixes: 0,
+      strikeRate: 0,
+      dismissal: null,
+      innings: b.innings,
+    };
+    existing.runs += b.runs_bat;
+    if (b.extra_type !== 'wd') existing.balls += 1;
+    if (b.runs_bat === 4) existing.fours += 1;
+    if (b.runs_bat === 6) existing.sixes += 1;
+    if (b.is_wicket) existing.dismissal = b.dismissal ?? 'out';
+    existing.strikeRate =
+      existing.balls > 0 ? Number(((existing.runs * 100) / existing.balls).toFixed(2)) : 0;
+    map.set(key, existing);
+  }
+  return [...map.values()].sort((a, b) => b.runs - a.runs || a.balls - b.balls);
+}
+
+function computeBowlingStats(balls: BallRow[], innings?: number): BowlingStat[] {
+  const map = new Map<string, BowlingStat>();
+  for (const b of balls) {
+    if (innings && b.innings !== innings) continue;
+    const key = `${b.innings}:${b.bowler}`;
+    const existing = map.get(key) ?? {
+      bowler: b.bowler,
+      legalBalls: 0,
+      overs: '0.0',
+      runs: 0,
+      wickets: 0,
+      economy: 0,
+      innings: b.innings,
+    };
+    if (b.is_legal) existing.legalBalls += 1;
+    // Byes & leg-byes don't count against bowler runs
+    if (b.extra_type !== 'b' && b.extra_type !== 'lb') {
+      existing.runs += b.runs_bat + b.extras;
+    }
+    if (b.is_wicket) existing.wickets += 1;
+    existing.overs = formatOvers(existing.legalBalls);
+    existing.economy =
+      existing.legalBalls > 0
+        ? Number(((existing.runs * 6) / existing.legalBalls).toFixed(2))
+        : 0;
+    map.set(key, existing);
+  }
+  return [...map.values()].sort((a, b) => b.wickets - a.wickets || a.economy - b.economy);
+}
+
+/**
+ * The 7 fixed SQL tools specified in ARCHITECTURE.md §4.5 and README.md.
+ * Tool names MUST stay exact.
+ */
+export const matchTools = {
+  async get_scoreboard(match_id: string) {
+    const match = await getMatchById(match_id);
+    if (!match) return { error: 'match_not_found' };
+    const balls = await getAllBallsForMatch(match_id);
+    const innings1 = rebuildScore(
+      balls.map((b) => ({
+        innings: b.innings,
+        runsBat: b.runs_bat,
+        extras: b.extras,
+        isLegal: b.is_legal,
+        isWicket: b.is_wicket,
+      })),
+      1,
+    );
+    const hasInnings2 = balls.some((b) => b.innings === 2);
+    const innings2 = hasInnings2
+      ? rebuildScore(
+          balls.map((b) => ({
+            innings: b.innings,
+            runsBat: b.runs_bat,
+            extras: b.extras,
+            isLegal: b.is_legal,
+            isWicket: b.is_wicket,
+          })),
+          2,
+        )
+      : null;
+
+    return {
+      matchId: match.id,
+      teams: { a: match.team_a, b: match.team_b },
+      status: match.status,
+      innings: innings2 ? [innings1, innings2] : [innings1],
+      current: innings2 ?? innings1,
+    };
+  },
+
+  async get_batting_stats(match_id: string, innings?: number) {
+    const balls = await getAllBallsForMatch(match_id, innings);
+    return { stats: computeBattingStats(balls, innings) };
+  },
+
+  async get_bowling_stats(match_id: string, innings?: number) {
+    const balls = await getAllBallsForMatch(match_id, innings);
+    return { stats: computeBowlingStats(balls, innings) };
+  },
+
+  async get_top_scorer(match_id: string) {
+    const balls = await getAllBallsForMatch(match_id);
+    const stats = computeBattingStats(balls);
+    return stats[0] ?? null;
+  },
+
+  async get_over_summary(match_id: string, innings: number, over: number) {
+    const balls = await getAllBallsForMatch(match_id, innings);
+    const overBalls = balls.filter((b) => b.over_no === over);
+    const totalRuns = overBalls.reduce((sum, b) => sum + b.runs_bat + b.extras, 0);
+    const wickets = overBalls.filter((b) => b.is_wicket).length;
+    return {
+      innings,
+      over,
+      runs: totalRuns,
+      wickets,
+      balls: overBalls.map((b) => ({
+        seq: b.seq,
+        ball: b.ball_in_over,
+        batter: b.batter,
+        bowler: b.bowler,
+        runs: b.runs_bat,
+        extras: b.extras,
+        extraType: b.extra_type,
+        wicket: b.is_wicket,
+      })),
+    };
+  },
+
+  async get_recent_balls(match_id: string, n = 6) {
+    const balls = await getRecentBalls(match_id, n);
+    return {
+      balls: balls.map((b) => ({
+        seq: b.seq,
+        innings: b.innings,
+        over: b.over_no,
+        ball: b.ball_in_over,
+        batter: b.batter,
+        bowler: b.bowler,
+        runs: b.runs_bat,
+        extras: b.extras,
+        extraType: b.extra_type,
+        wicket: b.is_wicket,
+      })),
+    };
+  },
+
+  async get_wickets(match_id: string) {
+    const balls = await getAllBallsForMatch(match_id);
+    const wickets = balls
+      .filter((b) => b.is_wicket)
+      .map((b) => ({
+        seq: b.seq,
+        innings: b.innings,
+        over: b.over_no,
+        ball: b.ball_in_over,
+        batter: b.batter,
+        bowler: b.bowler,
+        dismissal: b.dismissal ?? 'out',
+      }));
+    return { count: wickets.length, wickets };
+  },
+};
+
+export type MatchToolName = keyof typeof matchTools;
+
+export const MATCH_TOOL_DECLARATIONS = [
+  {
+    name: 'get_scoreboard',
+    description: 'Returns runs, wickets, overs, and run rate per innings.',
+    parameters: { type: 'object', properties: { match_id: { type: 'string' } }, required: ['match_id'] },
+  },
+  {
+    name: 'get_batting_stats',
+    description: 'Returns per batter: runs, balls, 4s, 6s, strike rate.',
+    parameters: {
+      type: 'object',
+      properties: { match_id: { type: 'string' }, innings: { type: 'number' } },
+      required: ['match_id'],
+    },
+  },
+  {
+    name: 'get_bowling_stats',
+    description: 'Returns per bowler: overs, runs, wickets, economy.',
+    parameters: {
+      type: 'object',
+      properties: { match_id: { type: 'string' }, innings: { type: 'number' } },
+      required: ['match_id'],
+    },
+  },
+  {
+    name: 'get_top_scorer',
+    description: 'Returns the batter with the most runs.',
+    parameters: { type: 'object', properties: { match_id: { type: 'string' } }, required: ['match_id'] },
+  },
+  {
+    name: 'get_over_summary',
+    description: 'Returns balls and total runs of a specific over.',
+    parameters: {
+      type: 'object',
+      properties: { match_id: { type: 'string' }, innings: { type: 'number' }, over: { type: 'number' } },
+      required: ['match_id', 'innings', 'over'],
+    },
+  },
+  {
+    name: 'get_recent_balls',
+    description: 'Returns the last n balls.',
+    parameters: {
+      type: 'object',
+      properties: { match_id: { type: 'string' }, n: { type: 'number' } },
+      required: ['match_id', 'n'],
+    },
+  },
+  {
+    name: 'get_wickets',
+    description: 'Returns dismissals in order.',
+    parameters: { type: 'object', properties: { match_id: { type: 'string' } }, required: ['match_id'] },
+  },
+] as const;
+
+export function selectToolsForQuestion(question: string): Array<{
+  name: MatchToolName;
+  args: Record<string, unknown>;
+}> {
+  const q = question.toLowerCase();
+  const calls: Array<{ name: MatchToolName; args: Record<string, unknown> }> = [];
+
+  if (/top\s*scorer|highest|most\s*runs|leading/.test(q)) {
+    calls.push({ name: 'get_top_scorer', args: {} });
+  }
+  if (/wicket|dismissal|out\b|fall/.test(q)) {
+    calls.push({ name: 'get_wickets', args: {} });
+  }
+  if (/bowler|bowling|economy|wickets taken/.test(q)) {
+    calls.push({ name: 'get_bowling_stats', args: {} });
+  }
+  if (/batter|batting|strike\s*rate|four|six|4s|6s|scorecard|player/.test(q)) {
+    calls.push({ name: 'get_batting_stats', args: {} });
+  }
+  const overMatch = q.match(/over\s*(\d+)/);
+  if (overMatch) {
+    calls.push({ name: 'get_over_summary', args: { innings: 1, over: Number(overMatch[1]) } });
+  }
+  if (/last|recent|previous/.test(q)) {
+    calls.push({ name: 'get_recent_balls', args: { n: 6 } });
+  }
+  if (calls.length === 0 || /score|run\s*rate|summary|total|status/.test(q)) {
+    calls.push({ name: 'get_scoreboard', args: {} });
+  }
+  return calls.slice(0, 4);
+}

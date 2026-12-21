@@ -1,0 +1,357 @@
+import { config } from '../../config.js';
+import {
+  REFUSAL_MESSAGE,
+  isQuestionInScope,
+  validateNumbers,
+} from '../../domain/ask-validator.js';
+import { matchTools, selectToolsForQuestion, type MatchToolName } from './tools.js';
+
+const LOCAL_BLOCKLIST = [
+  /\b(kill yourself|slur|fuck|shit|bastard|idiot|stupid moron|die bitch|hate speech|racial slur|spam scam)\b/i,
+  /https?:\/\/\S*scam\S*/i,
+  /(free crypto|click here for money|guaranteed betting fix)/i,
+];
+
+// Simple circuit breaker: opens for 30s after 5 consecutive failures
+class CircuitBreaker {
+  private failures = 0;
+  private openUntil = 0;
+
+  canRequest(): boolean {
+    if (Date.now() < this.openUntil) return false;
+    return true;
+  }
+
+  recordSuccess(): void {
+    this.failures = 0;
+    this.openUntil = 0;
+  }
+
+  recordFailure(): void {
+    this.failures += 1;
+    if (this.failures >= 5) {
+      this.openUntil = Date.now() + 30_000;
+      console.warn('[llm] circuit breaker opened for 30s');
+    }
+  }
+
+  isOpen(): boolean {
+    return Date.now() < this.openUntil;
+  }
+}
+
+export const llmBreaker = new CircuitBreaker();
+
+export function hasBlocklistHit(text: string): boolean {
+  return LOCAL_BLOCKLIST.some((re) => re.test(text));
+}
+
+async function callProviderChat(
+  messages: Array<{ role: 'system' | 'user'; content: string }>,
+  opts: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
+): Promise<string | null> {
+  if (!config.llmApiKey || !llmBreaker.canRequest()) {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    opts.timeoutMs ?? config.llmTimeoutMs,
+  );
+
+  try {
+    let url = '';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    let body: unknown = null;
+
+    if (config.llmProvider === 'gemini') {
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.llmModel)}:generateContent?key=${encodeURIComponent(config.llmApiKey)}`;
+      const systemText = messages.find((m) => m.role === 'system')?.content ?? '';
+      const userText = messages.find((m) => m.role === 'user')?.content ?? '';
+      body = {
+        contents: [{ parts: [{ text: `${systemText}\n\n${userText}` }] }],
+        generationConfig: {
+          temperature: opts.temperature ?? 0,
+          maxOutputTokens: opts.maxTokens ?? 120,
+        },
+      };
+    } else {
+      // OpenAI-compatible (groq | openrouter)
+      url =
+        config.llmProvider === 'openrouter'
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : 'https://api.groq.com/openai/v1/chat/completions';
+      headers.Authorization = `Bearer ${config.llmApiKey}`;
+      body = {
+        model: config.llmModel,
+        messages,
+        temperature: opts.temperature ?? 0,
+        max_tokens: opts.maxTokens ?? 120,
+      };
+    }
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      llmBreaker.recordFailure();
+      return null;
+    }
+
+    const json = (await res.json()) as Record<string, unknown>;
+    llmBreaker.recordSuccess();
+
+    if (config.llmProvider === 'gemini') {
+      const candidates = json.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
+      return candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null;
+    }
+
+    const choices = json.choices as Array<{ message?: { content?: string } }> | undefined;
+    return choices?.[0]?.message?.content?.trim() ?? null;
+  } catch {
+    llmBreaker.recordFailure();
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function generateCommentaryLine(
+  ballJson: Record<string, unknown>,
+  scoreJson: Record<string, unknown>,
+): Promise<string | null> {
+  const raw = await callProviderChat(
+    [
+      {
+        role: 'system',
+        content:
+          'You are a crisp cricket commentator. Write ONE exciting sentence (max 22 words). Use ONLY facts and numbers present in the JSON below. Do not invent names, venues, or stats.',
+      },
+      {
+        role: 'user',
+        content: `Ball: ${JSON.stringify(ballJson)}\nScore: ${JSON.stringify(scoreJson)}`,
+      },
+    ],
+    { temperature: 0.2, maxTokens: 60 },
+  );
+
+  if (!raw) return null;
+  const check = validateNumbers(raw, { ballJson, scoreJson });
+  return check.valid ? raw : null;
+}
+
+export interface ModerationResult {
+  allowed: boolean;
+  reason?: string;
+  flaggedForReview: boolean;
+}
+
+export async function moderateMessage(text: string): Promise<ModerationResult> {
+  // Fast local pre-filter (always fails closed on hits)
+  if (hasBlocklistHit(text)) {
+    return {
+      allowed: false,
+      reason: 'Message violates community guidelines (blocked language).',
+      flaggedForReview: true,
+    };
+  }
+
+  // LLM moderation with strict 1.5s timeout
+  const verdict = await callProviderChat(
+    [
+      {
+        role: 'system',
+        content:
+          'Classify the cricket fan chat message. Reply strictly JSON: {"allow":true|false,"reason":"..."}. Block harassment, slurs, threats, or spam.',
+      },
+      { role: 'user', content: text },
+    ],
+    { temperature: 0, maxTokens: 40, timeoutMs: 1500 },
+  );
+
+  if (!verdict) {
+    // Fail open + flag for review when LLM is down (ARCHITECTURE.md §4.4)
+    return { allowed: true, flaggedForReview: true };
+  }
+
+  try {
+    const match = verdict.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(match ? match[0] : verdict) as { allow?: boolean; reason?: string };
+    if (parsed.allow === false) {
+      return {
+        allowed: false,
+        reason: parsed.reason ?? 'Flagged by moderation.',
+        flaggedForReview: true,
+      };
+    }
+    return { allowed: true, flaggedForReview: false };
+  } catch {
+    return { allowed: true, flaggedForReview: true };
+  }
+}
+
+export interface AskResult {
+  answer: string;
+  sources: MatchToolName[];
+  refused: boolean;
+}
+
+function buildDeterministicToolAnswer(
+  toolResults: Record<string, unknown>,
+  question: string,
+): string {
+  const q = question.toLowerCase();
+  if ('get_top_scorer' in toolResults && toolResults.get_top_scorer) {
+    const top = toolResults.get_top_scorer as { batter: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number };
+    return `${top.batter} is the top scorer with ${top.runs} runs off ${top.balls} balls (${top.fours} fours, ${top.sixes} sixes, SR ${top.strikeRate}).`;
+  }
+  if ('get_wickets' in toolResults) {
+    const w = toolResults.get_wickets as { count: number; wickets: Array<{ batter: string; bowler: string; over: number; ball: number; dismissal: string }> };
+    if (w.count === 0) return 'No wickets have fallen yet (0 wickets).';
+    const last = w.wickets[w.wickets.length - 1];
+    return `${w.count} wicket${w.count > 1 ? 's' : ''} fallen. Latest: ${last.batter} (${last.dismissal}) at ${last.over}.${last.ball}.`;
+  }
+  if ('get_over_summary' in toolResults) {
+    const ov = toolResults.get_over_summary as { innings: number; over: number; runs: number; wickets: number };
+    return `Over ${ov.over} (innings ${ov.innings}) yielded ${ov.runs} runs and ${ov.wickets} wicket${ov.wickets === 1 ? '' : 's'}.`;
+  }
+  if ('get_bowling_stats' in toolResults && /bowler|bowling|economy/.test(q)) {
+    const stats = (toolResults.get_bowling_stats as { stats: Array<{ bowler: string; overs: string; runs: number; wickets: number; economy: number }> }).stats;
+    if (!stats.length) return REFUSAL_MESSAGE;
+    const b = stats[0];
+    return `${b.bowler} leads the bowling with ${b.wickets} wickets in ${b.overs} overs, conceding ${b.runs} runs (econ ${b.economy}).`;
+  }
+  if ('get_batting_stats' in toolResults && /batter|batting|strike|four|six/.test(q)) {
+    const stats = (toolResults.get_batting_stats as { stats: Array<{ batter: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: number }> }).stats;
+    if (!stats.length) return REFUSAL_MESSAGE;
+    const top = stats[0];
+    return `${top.batter}: ${top.runs} runs (${top.balls} balls, ${top.fours}x4, ${top.sixes}x6, SR ${top.strikeRate}).`;
+  }
+  if ('get_scoreboard' in toolResults) {
+    const sb = toolResults.get_scoreboard as {
+      teams: { a: string; b: string };
+      current: { runs: number; wickets: number; overs: string; runRate: number };
+    };
+    return `${sb.teams.a} vs ${sb.teams.b}: ${sb.current.runs}/${sb.current.wickets} in ${sb.current.overs} overs (RR ${sb.current.runRate}).`;
+  }
+  return REFUSAL_MESSAGE;
+}
+
+export async function answerMatchQuestion(matchId: string, question: string): Promise<AskResult> {
+  if (!isQuestionInScope(question)) {
+    return { answer: REFUSAL_MESSAGE, sources: [], refused: true };
+  }
+
+  const plannedCalls = selectToolsForQuestion(question);
+  const toolResults: Record<string, unknown> = {};
+  const sources: MatchToolName[] = [];
+
+  for (const call of plannedCalls) {
+    sources.push(call.name);
+    if (call.name === 'get_over_summary') {
+      toolResults[call.name] = await matchTools.get_over_summary(
+        matchId,
+        Number(call.args.innings ?? 1),
+        Number(call.args.over ?? 1),
+      );
+    } else if (call.name === 'get_recent_balls') {
+      toolResults[call.name] = await matchTools.get_recent_balls(
+        matchId,
+        Number(call.args.n ?? 6),
+      );
+    } else {
+      toolResults[call.name] = await matchTools[call.name](matchId);
+    }
+  }
+
+  // Try LLM synthesis if configured; otherwise deterministic grounded answer
+  const llmAnswer = await callProviderChat(
+    [
+      {
+        role: 'system',
+        content: `Answer the user's cricket question strictly from the tool output JSON. Keep it under 40 words. NEVER invent any number. If the data cannot answer it, reply exactly: "${REFUSAL_MESSAGE}"`,
+      },
+      {
+        role: 'user',
+        content: `Question: ${question}\nTool output: ${JSON.stringify(toolResults)}`,
+      },
+    ],
+    { temperature: 0, maxTokens: 120 },
+  );
+
+  if (llmAnswer) {
+    const check = validateNumbers(llmAnswer, toolResults);
+    if (!check.valid) {
+      return { answer: REFUSAL_MESSAGE, sources, refused: true };
+    }
+    return {
+      answer: llmAnswer,
+      sources,
+      refused: llmAnswer === REFUSAL_MESSAGE,
+    };
+  }
+
+  const fallback = buildDeterministicToolAnswer(toolResults, question);
+  const check = validateNumbers(fallback, toolResults);
+  if (!check.valid) {
+    return { answer: REFUSAL_MESSAGE, sources, refused: true };
+  }
+  return {
+    answer: fallback,
+    sources,
+    refused: fallback === REFUSAL_MESSAGE,
+  };
+}
+
+export async function generateInningsHighlights(matchId: string, innings: number): Promise<string[]> {
+  const scoreboard = await matchTools.get_scoreboard(matchId);
+  const batting = await matchTools.get_batting_stats(matchId, innings);
+  const bowling = await matchTools.get_bowling_stats(matchId, innings);
+  const wickets = await matchTools.get_wickets(matchId);
+  const payload = { scoreboard, batting, bowling, wickets };
+
+  const llmJson = await callProviderChat(
+    [
+      {
+        role: 'system',
+        content:
+          'Write exactly 3 concise cricket innings highlights as a JSON string array ["...","...","..."]. Use ONLY numbers present in the JSON.',
+      },
+      { role: 'user', content: JSON.stringify(payload) },
+    ],
+    { temperature: 0, maxTokens: 180 },
+  );
+
+  if (llmJson) {
+    try {
+      const m = llmJson.match(/\[[\s\S]*\]/);
+      const arr = JSON.parse(m ? m[0] : llmJson) as unknown;
+      if (Array.isArray(arr) && arr.length === 3 && arr.every((x) => typeof x === 'string')) {
+        const joined = arr.join(' ');
+        if (validateNumbers(joined, payload).valid) {
+          return arr as string[];
+        }
+      }
+    } catch {
+      // fall through to deterministic highlights
+    }
+  }
+
+  const sb = scoreboard && 'current' in scoreboard ? scoreboard.current : { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
+  const topBat = batting.stats[0];
+  const topBowl = bowling.stats[0];
+  return [
+    `Innings ${innings} closed at ${sb.runs}/${sb.wickets} in ${sb.overs} overs (RR ${sb.runRate}).`,
+    topBat
+      ? `${topBat.batter} led the batting with ${topBat.runs} off ${topBat.balls} balls (${topBat.fours}x4, ${topBat.sixes}x6).`
+      : `No batting contributions recorded in innings ${innings}.`,
+    topBowl
+      ? `${topBowl.bowler} topped the bowling figures with ${topBowl.wickets} wickets for ${topBowl.runs} runs (${topBowl.overs} ov).`
+      : `No bowling figures recorded in innings ${innings}.`,
+  ];
+}

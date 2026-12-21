@@ -1,0 +1,27 @@
+{
+  "name": "krikbuzz",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c orange,green \"npm --workspace apps/server run dev\" \"npm --workspace apps/web run dev\"",
+    "dev:server": "npm --workspace apps/server run dev",
+    "dev:web": "npm --workspace apps/web run dev",
+    "build": "npm --workspace apps/server run build && npm --workspace apps/web run build",
+    "test": "npm --workspace apps/server run test",
+    "test:load": "npm --workspace apps/server run test:load",
+    "db:migrate": "npm --workspace apps/server run db:migrate",
+    "db:seed": "npm --workspace apps/server run db:seed",
+    "start:api": "npm --workspace apps/server run start:api",
+    "start:worker": "npm --workspace apps/server run start:worker"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
