@@ -222,28 +222,42 @@ async function run() {
   assert(testChartText?.includes('TEA BREAK'), 'Expected TEA BREAK band on TEST match chart');
   console.log(`  [AUTH] v2 verified: 14 unique nations, zero player leaks, Partnership RR strip, Fan Zone unlocked, ${flagCount} TeamFlags, T20 Worm, TEST Combo+TEA BREAK`);
 
-  // Return to ALL tab & verify Wagon Wheel 2D/3D toggle + zoom & pop-up modal
+  // Verify Ball-by-Ball English / Hindi commentary toggle
+  await page.locator('[data-testid="comm-lang-hi"]').click();
+  await page.waitForTimeout(200);
+  const hiText = await page.locator('[data-testid="ball-feed"]').textContent();
+  assert(hiText?.includes('बॉल-दर-बॉल कमेंट्री'), 'Expected Hindi commentary heading after clicking हिंदी');
+  await page.locator('[data-testid="comm-lang-en"]').click();
+  await page.waitForTimeout(150);
+  console.log('  [AUTH] Ball-by-Ball EN / हिंदी commentary toggle verified');
+
+  // Return to ALL tab & verify Wagon Wheel defaults to 3D Replay with 6/4/3/2/1 filters, true full-screen modal & 2D zoom
   await page.getByRole('tab', { name: 'ALL', exact: true }).click();
   await page.waitForTimeout(200);
-  await page.locator('#wagon-wheel').getByRole('tab', { name: '3D Replay' }).click();
-  await page.waitForTimeout(700);
-  const wheel3DText = await page.locator('#wagon-wheel').textContent();
+  const wheelDefaultText = await page.locator('#wagon-wheel').textContent();
   assert(
-    wheel3DText?.includes('Illustrative Path') || wheel3DText?.includes('3D WebGL unavailable'),
-    'Expected 3D Replay viewport or graceful WebGL fallback',
+    wheelDefaultText?.includes('3D Live Replay') && wheelDefaultText?.includes('6s:') && wheelDefaultText?.includes('1s:'),
+    'Expected Wagon Wheel to default to 3D Live Replay with 6/4/3/2/1 summary counts',
   );
-  await page.locator('#wagon-wheel').getByRole('tab', { name: '2D Map' }).click();
-  await page.waitForTimeout(250);
-  console.log('  [AUTH] Wagon Wheel 2D Map / 3D Replay toggle verified');
+  assert(
+    wheelDefaultText?.includes('Illustrative Path') || wheelDefaultText?.includes('3D WebGL unavailable'),
+    'Expected 3D Replay viewport or graceful WebGL fallback by default',
+  );
 
+  // Open true full-screen modal and check dimensions
   await page.locator('button[aria-label="Expand wagon wheel"]').click();
   await page.waitForSelector('[aria-label="Expanded Wagon Wheel"]', { timeout: 5000 });
+  const modalBox = await page.locator('[aria-label="Expanded Wagon Wheel"]').boundingBox();
+  assert(modalBox && modalBox.width >= 1400 && modalBox.height >= 850, `Expected full-screen Wagon Wheel modal, got ${JSON.stringify(modalBox)}`);
+  // Switch to 2D Map inside full-screen modal & verify zoom 125%
+  await page.locator('[aria-label="Expanded Wagon Wheel"]').getByRole('tab', { name: '2D Map' }).click();
+  await page.waitForTimeout(250);
   await page.locator('[aria-label="Expanded Wagon Wheel"] button[aria-label="Zoom in wagon wheel"]').click();
   await page.waitForTimeout(200);
   const modalText = await page.locator('[aria-label="Expanded Wagon Wheel"]').textContent();
   assert(modalText?.includes('125%'), `Expected zoom 125% in Wagon Wheel popup, got ${modalText?.slice(0, 80)}`);
   await page.locator('button[aria-label="Close wagon wheel popup"]').click();
-  console.log('  [AUTH] Wagon Wheel popup & zoom (125%) verified');
+  console.log(`  [AUTH] Wagon Wheel 3D-default, full-screen (${Math.round(modalBox.width)}x${Math.round(modalBox.height)}), 2D toggle & zoom (125%) verified`);
 
   // Logged-in mobile overflow check (360px)
   await page.setViewportSize({ width: 360, height: 800 });

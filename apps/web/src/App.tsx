@@ -497,14 +497,9 @@ export default function App() {
 
             <MatchCharts match={activeMatch} balls={balls} />
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-              <div className="md:col-span-6">
-                <BallFeed balls={balls} />
-              </div>
-              <div className="md:col-span-6">
-                <WagonWheel balls={balls} />
-              </div>
-            </div>
+            <WagonWheel balls={balls} />
+
+            <BallFeed balls={balls} />
           </div>
 
           {/* Right column: Predictions, Ask the Match, Leaderboard, Chat */}

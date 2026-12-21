@@ -4,20 +4,23 @@ import type { BallEvent } from '../types';
 import { buildDeliveryTrajectory, type Vec3 } from '../utils/trajectory';
 
 export type CameraPreset = 'side' | 'bowler' | 'overhead';
+export type RunFilter = 'all' | 6 | 4 | 3 | 2 | 1;
 
 interface WagonWheel3DProps {
   activeBall: BallEvent | null;
   allBalls: BallEvent[];
   cameraPreset: CameraPreset;
+  runFilter?: RunFilter;
+  showCumulative?: boolean;
   replayNonce: number;
   className?: string;
   onWebGLUnavailable?: () => void;
 }
 
 const CAMERA_PRESETS: Record<CameraPreset, { radius: number; elev: number; azim: number; lookAt: [number, number, number] }> = {
-  side: { radius: 42, elev: 0.42, azim: 1.15, lookAt: [0, 1.5, 1] },
-  bowler: { radius: 28, elev: 0.28, azim: Math.PI, lookAt: [0, 1.2, 6] },
-  overhead: { radius: 56, elev: 1.38, azim: 0.01, lookAt: [0, 0, 0] },
+  side: { radius: 60, elev: 0.44, azim: 1.05, lookAt: [0, 1.5, 0] },
+  bowler: { radius: 36, elev: 0.30, azim: Math.PI, lookAt: [0, 1.2, 4] },
+  overhead: { radius: 98, elev: 1.48, azim: 0.01, lookAt: [0, 0, 0] },
 };
 
 function createMowedTurfTexture(): THREE.CanvasTexture {
@@ -86,6 +89,8 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
   activeBall,
   allBalls,
   cameraPreset,
+  runFilter = 'all',
+  showCumulative = true,
   replayNonce,
   className = '',
   onWebGLUnavailable,
@@ -110,6 +115,8 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
   // Dynamic trajectory references updated whenever activeBall or replayNonce changes
   const activeBallRef = useRef<BallEvent | null>(activeBall);
   const allBallsRef = useRef<BallEvent[]>(allBalls);
+  const runFilterRef = useRef<RunFilter>(runFilter);
+  const showCumulativeRef = useRef<boolean>(showCumulative);
   const animStartRef = useRef<number>(performance.now());
   const sceneHooksRef = useRef<{ rebuildPaths: () => void } | null>(null);
 
@@ -124,9 +131,11 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
   useEffect(() => {
     activeBallRef.current = activeBall;
     allBallsRef.current = allBalls;
+    runFilterRef.current = runFilter;
+    showCumulativeRef.current = showCumulative;
     animStartRef.current = performance.now();
     sceneHooksRef.current?.rebuildPaths();
-  }, [activeBall, allBalls, replayNonce]);
+  }, [activeBall, allBalls, runFilter, showCumulative, replayNonce]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -304,23 +313,48 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       deliveryLine = null;
       shotLine = null;
 
-      // Render historical rays faintly for 3D wagon-wheel context
-      const hist = allBallsRef.current
-        .filter((b) => b.runs > 0 && b.shotZone && b.shotZone !== 'wide' && b.seq !== activeBallRef.current?.seq)
-        .slice(-30);
-      for (const hb of hist) {
-        const tr = buildDeliveryTrajectory(hb);
-        const pts: THREE.Vector3[] = [];
-        for (let i = 0; i <= 18; i += 1) {
-          pts.push(sampleQuad(tr.contact, tr.shotApex, tr.shotEnd, i / 18));
+      // Render crisp cumulative 6 / 4 / 3 / 2 / 1 lines + landing markers inside 3D
+      if (showCumulativeRef.current) {
+        const filterVal = runFilterRef.current;
+        const hist = allBallsRef.current
+          .filter((b) => {
+            if (b.runs <= 0 || !b.shotZone || b.shotZone === 'wide') return false;
+            if (b.seq === activeBallRef.current?.seq) return false;
+            if (filterVal !== 'all') return b.runs === filterVal;
+            return true;
+          })
+          .slice(-90);
+
+        for (const hb of hist) {
+          const tr = buildDeliveryTrajectory(hb);
+          const pts: THREE.Vector3[] = [];
+          for (let i = 0; i <= 22; i += 1) {
+            pts.push(sampleQuad(tr.contact, tr.shotApex, tr.shotEnd, i / 22));
+          }
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          const opacity =
+            hb.runs >= 6 ? 0.82 : hb.runs === 4 ? 0.68 : hb.runs === 3 ? 0.62 : hb.runs === 2 ? 0.50 : 0.36;
+          const mat = new THREE.LineBasicMaterial({
+            color: tr.colorHex,
+            transparent: true,
+            opacity: filterVal !== 'all' ? Math.min(0.95, opacity + 0.18) : opacity,
+          });
+          bgGroup.add(new THREE.Line(geo, mat));
+
+          // Bright landing dot for 4s & 6s (and filtered run types)
+          if (hb.runs >= 4 || filterVal !== 'all') {
+            const dotRadius = hb.runs >= 6 ? 0.52 : hb.runs === 4 ? 0.40 : 0.28;
+            const dotGeo = new THREE.SphereGeometry(dotRadius, 10, 10);
+            const dotMat = new THREE.MeshBasicMaterial({
+              color: tr.colorHex,
+              transparent: true,
+              opacity: hb.runs >= 6 ? 0.92 : 0.78,
+            });
+            const dot = new THREE.Mesh(dotGeo, dotMat);
+            dot.position.set(tr.shotEnd.x, Math.max(0.18, tr.shotEnd.y), tr.shotEnd.z);
+            bgGroup.add(dot);
+          }
         }
-        const geo = new THREE.BufferGeometry().setFromPoints(pts);
-        const mat = new THREE.LineBasicMaterial({
-          color: tr.colorHex,
-          transparent: true,
-          opacity: hb.runs >= 4 ? 0.28 : 0.16,
-        });
-        bgGroup.add(new THREE.Line(geo, mat));
       }
 
       const b = activeBallRef.current;
@@ -418,7 +452,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      orbitRef.current.targetRadius = Math.max(16, Math.min(68, orbitRef.current.targetRadius + e.deltaY * 0.03));
+      orbitRef.current.targetRadius = Math.max(18, Math.min(130, orbitRef.current.targetRadius + e.deltaY * 0.05));
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
@@ -534,7 +568,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
 
   if (webglError) {
     return (
-      <div className={`w-full h-[300px] sm:h-[340px] rounded-xl bg-parchment border border-sandstone flex items-center justify-center p-6 text-center ${className}`}>
+      <div className={`w-full rounded-xl bg-parchment border border-sandstone flex items-center justify-center p-6 text-center ${className || 'h-[420px]'}`}>
         <div className="space-y-1.5">
           <p className="text-sm font-bold text-charcoal">3D WebGL unavailable on this device</p>
           <p className="text-xs text-taupe">Switch back to 2D Map to inspect shot rays and zones.</p>
@@ -543,7 +577,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
     );
   }
 
-  return <div ref={mountRef} className={`w-full h-[300px] sm:h-[340px] rounded-xl overflow-hidden border border-sandstone/80 ${className}`} />;
+  return <div ref={mountRef} className={`w-full overflow-hidden ${className || 'h-[420px] rounded-xl border border-sandstone/80'}`} />;
 };
 
 export default WagonWheel3D;
