@@ -28,7 +28,7 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
   const newestFirst = [...balls].reverse().slice(0, 24);
 
   return (
-    <div className="rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card">
+    <section id="commentary" className="scroll-mt-20 rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card">
       <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex items-center justify-between">
         <h2 className="font-display text-base font-bold text-charcoal">Ball-by-Ball Commentary</h2>
         <span className="text-[11px] font-mono text-taupe tabular-nums">
@@ -97,6 +97,6 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
           })}
         </ul>
       )}
-    </div>
+    </section>
   );
 };
