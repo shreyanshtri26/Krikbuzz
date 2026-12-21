@@ -497,7 +497,11 @@ export default function App() {
 
             <MatchCharts match={activeMatch} balls={balls} />
 
-            <WagonWheel balls={balls} />
+            <WagonWheel
+              balls={balls}
+              matchLabel={activeMatch ? `${activeMatch.teams.aShort} vs ${activeMatch.teams.bShort}` : undefined}
+              scoreLine={liveScore ? `${liveScore.runs}/${liveScore.wickets} (${liveScore.overs})` : undefined}
+            />
 
             <BallFeed balls={balls} />
           </div>
