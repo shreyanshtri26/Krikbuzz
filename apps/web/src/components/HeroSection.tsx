@@ -43,7 +43,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               {connection === 'live' ? (
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-pitch/10 text-pitch border border-pitch/25">
                   <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
-                  LIVE STREAM
+                  LIVE
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sand text-taupe border border-sandstone">
