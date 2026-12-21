@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { config } from '../../config.js';
 import {
   REFUSAL_MESSAGE,
@@ -210,6 +211,33 @@ export interface ModerationResult {
   flaggedForReview: boolean;
 }
 
+const MODERATION_CACHE_TTL_MS = 5 * 60_000;
+const MODERATION_CACHE_MAX_SIZE = 2000;
+const moderationCache = new Map<string, { value: ModerationResult; expiresAt: number }>();
+
+export function buildModerationCacheKey(text: string): string {
+  const normalized = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return crypto.createHash('sha256').update(normalized).digest('hex');
+}
+
+export function clearModerationCache(): void {
+  moderationCache.clear();
+}
+
+function setModerationCache(key: string, value: ModerationResult): void {
+  const now = Date.now();
+  if (moderationCache.size >= MODERATION_CACHE_MAX_SIZE) {
+    for (const [k, v] of moderationCache) {
+      if (v.expiresAt <= now) moderationCache.delete(k);
+    }
+    if (moderationCache.size >= MODERATION_CACHE_MAX_SIZE) {
+      const oldestKey = moderationCache.keys().next().value;
+      if (oldestKey !== undefined) moderationCache.delete(oldestKey);
+    }
+  }
+  moderationCache.set(key, { value, expiresAt: now + MODERATION_CACHE_TTL_MS });
+}
+
 export async function moderateMessage(text: string): Promise<ModerationResult> {
   // Fast local pre-filter (always fails closed on hits)
   if (hasBlocklistHit(text)) {
@@ -220,7 +248,16 @@ export async function moderateMessage(text: string): Promise<ModerationResult> {
     };
   }
 
-  // LLM moderation with strict 1.5s timeout
+  // 5-min decision cache keyed on SHA-256 of normalized text
+  const cacheKey = buildModerationCacheKey(text);
+  const cached = moderationCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    scaleMetrics.moderationCacheHits += 1;
+    return cached.value;
+  }
+
+  // LLM moderation with strict timeout
+  scaleMetrics.moderationLlmCalls += 1;
   const verdict = await callProviderChat(
     [
       {
@@ -241,14 +278,16 @@ export async function moderateMessage(text: string): Promise<ModerationResult> {
   try {
     const match = verdict.match(/\{[\s\S]*\}/);
     const parsed = JSON.parse(match ? match[0] : verdict) as { allow?: boolean; reason?: string };
-    if (parsed.allow === false) {
-      return {
-        allowed: false,
-        reason: parsed.reason ?? 'Flagged by moderation.',
-        flaggedForReview: true,
-      };
-    }
-    return { allowed: true, flaggedForReview: false };
+    const result: ModerationResult =
+      parsed.allow === false
+        ? {
+            allowed: false,
+            reason: parsed.reason ?? 'Flagged by moderation.',
+            flaggedForReview: true,
+          }
+        : { allowed: true, flaggedForReview: false };
+    setModerationCache(cacheKey, result);
+    return result;
   } catch {
     return { allowed: true, flaggedForReview: true };
   }

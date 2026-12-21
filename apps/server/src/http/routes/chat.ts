@@ -5,10 +5,11 @@ import { findUserById } from '../../infra/repos/users.js';
 import { getMatchById } from '../../infra/repos/balls.js';
 import { moderateMessage } from '../../infra/llm/index.js';
 import { publish } from '../../infra/bus.js';
+import { scaleMetrics } from '../../infra/metrics.js';
 import { authenticate } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
-import { rateLimitMiddleware } from '../middleware/rateLimit.js';
-import { AppError, ModerationError } from '../middleware/errorHandler.js';
+import { checkSlidingWindow, rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { AppError, ModerationError, RateLimitError } from '../middleware/errorHandler.js';
 
 export const chatRouter = Router();
 
@@ -45,6 +46,14 @@ chatRouter.post(
       const match = await getMatchById(matchId);
       if (!match) {
         next(new AppError(404, 'match_not_found', 'Match not found'));
+        return;
+      }
+
+      // Room-level flood cap (30 msgs / 2s) protects WS broadcast & LLM moderation under viral spikes
+      const roomRl = await checkSlidingWindow(`chat:room:${matchId}`, 30, 2_000);
+      if (!roomRl.allowed) {
+        scaleMetrics.chatRoomThrottled += 1;
+        next(new RateLimitError(roomRl.retryAfterSec));
         return;
       }
 

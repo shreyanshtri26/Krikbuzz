@@ -641,6 +641,13 @@ app.post('/api/matches/:id/chat', async (c) => {
   const match = await getMatchById(matchId);
   if (!match) return c.json({ error: 'match_not_found' }, 404);
 
+  const roomRl = await checkSlidingWindow(`chat:room:${matchId}`, 30, 2_000);
+  if (!roomRl.allowed) {
+    scaleMetrics.chatRoomThrottled += 1;
+    c.header('Retry-After', String(roomRl.retryAfterSec));
+    return c.json({ error: 'rate_limited', retryAfter: roomRl.retryAfterSec }, 429);
+  }
+
   const mod = await moderateMessage(parsed.data.text);
   if (!mod.allowed) return c.json({ error: 'message_blocked', reason: mod.reason }, 422);
 
