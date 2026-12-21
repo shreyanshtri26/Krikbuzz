@@ -128,6 +128,8 @@ export default function App() {
   }, [loadMatches]);
 
   useEffect(() => {
+    setScorecard(null);
+    setLiveScore(null);
     setScorecardLoading(true);
     void loadScorecard(activeMatchId);
     void loadAuxData(activeMatchId);
