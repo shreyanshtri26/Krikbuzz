@@ -1,4 +1,24 @@
 import React from 'react';
+import flagIn from 'flag-icons/flags/4x3/in.svg';
+import flagAu from 'flag-icons/flags/4x3/au.svg';
+import flagGbEng from 'flag-icons/flags/4x3/gb-eng.svg';
+import flagZa from 'flag-icons/flags/4x3/za.svg';
+import flagNz from 'flag-icons/flags/4x3/nz.svg';
+import flagPk from 'flag-icons/flags/4x3/pk.svg';
+import flagLk from 'flag-icons/flags/4x3/lk.svg';
+import flagBd from 'flag-icons/flags/4x3/bd.svg';
+import flagAf from 'flag-icons/flags/4x3/af.svg';
+import flagIe from 'flag-icons/flags/4x3/ie.svg';
+import flagZw from 'flag-icons/flags/4x3/zw.svg';
+import flagGbSct from 'flag-icons/flags/4x3/gb-sct.svg';
+import flagNl from 'flag-icons/flags/4x3/nl.svg';
+import flagUs from 'flag-icons/flags/4x3/us.svg';
+import flagCa from 'flag-icons/flags/4x3/ca.svg';
+import flagNa from 'flag-icons/flags/4x3/na.svg';
+import flagNp from 'flag-icons/flags/4x3/np.svg';
+import flagOm from 'flag-icons/flags/4x3/om.svg';
+import flagAe from 'flag-icons/flags/4x3/ae.svg';
+import flagPg from 'flag-icons/flags/4x3/pg.svg';
 
 interface TeamFlagProps {
   code: string;
@@ -13,194 +33,92 @@ const SIZE_CLASSES: Record<NonNullable<TeamFlagProps['size']>, string> = {
   lg: 'w-9 h-6',
 };
 
-function renderFlagArtwork(code: string): React.ReactNode {
-  switch (code) {
-    case 'IND':
-      return (
-        <>
-          <rect width="24" height="5.34" y="0" fill="#FF9933" />
-          <rect width="24" height="5.34" y="5.33" fill="#FFFFFF" />
-          <rect width="24" height="5.34" y="10.66" fill="#138808" />
-          <circle cx="12" cy="8" r="2.1" fill="none" stroke="#000080" strokeWidth="0.65" />
-          <circle cx="12" cy="8" r="0.45" fill="#000080" />
-        </>
-      );
-    case 'AUS':
-      return (
-        <>
-          <rect width="24" height="16" fill="#00008B" />
-          {/* Simplified Union Jack canton */}
-          <rect width="12" height="8" fill="#00247D" />
-          <path d="M0 0 L12 8 M12 0 L0 8" stroke="#FFFFFF" strokeWidth="1.6" />
-          <path d="M0 0 L12 8 M12 0 L0 8" stroke="#CF142B" strokeWidth="0.7" />
-          <path d="M6 0 V8 M0 4 H12" stroke="#FFFFFF" strokeWidth="2.4" />
-          <path d="M6 0 V8 M0 4 H12" stroke="#CF142B" strokeWidth="1.3" />
-          {/* Commonwealth & Southern Cross stars */}
-          <circle cx="6" cy="12" r="1.4" fill="#FFFFFF" />
-          <circle cx="18" cy="4" r="0.85" fill="#FFFFFF" />
-          <circle cx="21" cy="7.2" r="0.8" fill="#FFFFFF" />
-          <circle cx="18" cy="12.5" r="0.9" fill="#FFFFFF" />
-          <circle cx="15.3" cy="7.8" r="0.75" fill="#FFFFFF" />
-          <circle cx="19.6" cy="9.4" r="0.5" fill="#FFFFFF" />
-        </>
-      );
-    case 'ENG':
-      return (
-        <>
-          <rect width="24" height="16" fill="#FFFFFF" />
-          <rect x="10.2" y="0" width="3.6" height="16" fill="#CE1124" />
-          <rect x="0" y="6.2" width="24" height="3.6" fill="#CE1124" />
-        </>
-      );
-    case 'SA':
-      return (
-        <>
-          <rect width="24" height="8" y="0" fill="#DE3831" />
-          <rect width="24" height="8" y="8" fill="#002395" />
-          <path d="M0 0 L10 8 L0 16" fill="none" stroke="#FFFFFF" strokeWidth="5.2" />
-          <path d="M10 8 H24" stroke="#FFFFFF" strokeWidth="5.2" />
-          <path d="M0 0 L10 8 L0 16" fill="none" stroke="#007A4D" strokeWidth="3.2" />
-          <path d="M10 8 H24" stroke="#007A4D" strokeWidth="3.2" />
-          <polygon points="0,2 7.2,8 0,14" fill="#FFB612" />
-          <polygon points="0,3.8 5.2,8 0,12.2" fill="#000000" />
-        </>
-      );
-    case 'NZ':
-      return (
-        <>
-          <rect width="24" height="16" fill="#00247D" />
-          {/* Canton */}
-          <rect width="12" height="8" fill="#00247D" />
-          <path d="M0 0 L12 8 M12 0 L0 8" stroke="#FFFFFF" strokeWidth="1.6" />
-          <path d="M0 0 L12 8 M12 0 L0 8" stroke="#CC142B" strokeWidth="0.7" />
-          <path d="M6 0 V8 M0 4 H12" stroke="#FFFFFF" strokeWidth="2.4" />
-          <path d="M6 0 V8 M0 4 H12" stroke="#CC142B" strokeWidth="1.3" />
-          {/* Red stars with white border */}
-          <circle cx="18" cy="3.6" r="1.15" fill="#CC142B" stroke="#FFFFFF" strokeWidth="0.45" />
-          <circle cx="21" cy="7" r="1.05" fill="#CC142B" stroke="#FFFFFF" strokeWidth="0.45" />
-          <circle cx="18" cy="12.5" r="1.2" fill="#CC142B" stroke="#FFFFFF" strokeWidth="0.45" />
-          <circle cx="15.2" cy="7.4" r="1.0" fill="#CC142B" stroke="#FFFFFF" strokeWidth="0.45" />
-        </>
-      );
-    case 'PAK':
-      return (
-        <>
-          <rect width="24" height="16" fill="#01411C" />
-          <rect width="6.2" height="16" fill="#FFFFFF" />
-          <circle cx="15.2" cy="8" r="4.1" fill="#FFFFFF" />
-          <circle cx="16.4" cy="7.2" r="3.4" fill="#01411C" />
-          <circle cx="17.2" cy="5.7" r="1.05" fill="#FFFFFF" />
-        </>
-      );
-    case 'WI':
-      return (
-        <>
-          <rect width="24" height="16" fill="#7B0041" />
-          <rect x="0" y="13.2" width="24" height="2.8" fill="#D4AF37" />
-          {/* Three stumps & rising sun emblem representing West Indies cricket */}
-          <circle cx="12" cy="7.6" r="3.6" fill="none" stroke="#F7F3EB" strokeWidth="0.7" opacity="0.7" />
-          <rect x="10.2" y="5.1" width="0.85" height="5.6" rx="0.3" fill="#F7F3EB" />
-          <rect x="11.58" y="4.8" width="0.85" height="5.9" rx="0.3" fill="#F7F3EB" />
-          <rect x="12.95" y="5.1" width="0.85" height="5.6" rx="0.3" fill="#F7F3EB" />
-          <circle cx="12" cy="4.1" r="1.0" fill="#D4AF37" />
-        </>
-      );
-    case 'SL':
-      return (
-        <>
-          <rect width="24" height="16" fill="#FFBE29" />
-          <rect x="1.2" y="1.2" width="3.1" height="13.6" fill="#00534E" />
-          <rect x="4.3" y="1.2" width="3.1" height="13.6" fill="#EB7400" />
-          <rect x="8.6" y="1.2" width="14.2" height="13.6" fill="#8D153A" />
-          <circle cx="15.7" cy="8" r="2.7" fill="#FFBE29" opacity="0.9" />
-          <rect x="14.3" y="6.8" width="2.8" height="2.4" rx="0.5" fill="#8D153A" />
-        </>
-      );
-    case 'BAN':
-      return (
-        <>
-          <rect width="24" height="16" fill="#006A4E" />
-          <circle cx="10.8" cy="8" r="4.6" fill="#F42A41" />
-        </>
-      );
-    case 'AFG':
-      return (
-        <>
-          <rect width="8" height="16" x="0" fill="#000000" />
-          <rect width="8" height="16" x="8" fill="#BF0000" />
-          <rect width="8" height="16" x="16" fill="#009900" />
-          <circle cx="12" cy="8" r="2.5" fill="none" stroke="#FFFFFF" strokeWidth="0.9" />
-          <rect x="11.3" y="6.5" width="1.4" height="3" rx="0.3" fill="#FFFFFF" />
-        </>
-      );
-    case 'IRE':
-      return (
-        <>
-          <rect width="8" height="16" x="0" fill="#169B62" />
-          <rect width="8" height="16" x="8" fill="#FFFFFF" />
-          <rect width="8" height="16" x="16" fill="#FF883E" />
-        </>
-      );
-    case 'ZIM':
-      return (
-        <>
-          <rect width="24" height="2.3" y="0" fill="#319208" />
-          <rect width="24" height="2.3" y="2.3" fill="#FFD200" />
-          <rect width="24" height="2.3" y="4.6" fill="#DE2010" />
-          <rect width="24" height="2.2" y="6.9" fill="#000000" />
-          <rect width="24" height="2.3" y="9.1" fill="#DE2010" />
-          <rect width="24" height="2.3" y="11.4" fill="#FFD200" />
-          <rect width="24" height="2.3" y="13.7" fill="#319208" />
-          <polygon points="0,0 10.5,8 0,16" fill="#FFFFFF" stroke="#000000" strokeWidth="1" />
-          <circle cx="3.8" cy="8" r="1.8" fill="#DE2010" />
-        </>
-      );
-    case 'SCO':
-      return (
-        <>
-          <rect width="24" height="16" fill="#005EB8" />
-          <path d="M0 0 L24 16 M24 0 L0 16" stroke="#FFFFFF" strokeWidth="3.4" />
-        </>
-      );
-    case 'NED':
-      return (
-        <>
-          <rect width="24" height="5.34" y="0" fill="#AE1C28" />
-          <rect width="24" height="5.34" y="5.33" fill="#FFFFFF" />
-          <rect width="24" height="5.34" y="10.66" fill="#21468B" />
-        </>
-      );
-    default:
-      return (
-        <>
-          <rect width="24" height="16" fill="#EBE3D5" />
-          <text
-            x="12"
-            y="10.6"
-            textAnchor="middle"
-            fontSize="6.8"
-            fontWeight="800"
-            fill="#1C1E21"
-            fontFamily="ui-sans-serif, system-ui, sans-serif"
-          >
-            {code.slice(0, 3)}
-          </text>
-        </>
-      );
-  }
-}
+/**
+ * Official 4:3 SVG assets from `flag-icons` (https://flagicons.lipis.dev/#usage),
+ * tree-shaken to cricket nations only (avoiding bundling 250+ unused countries & 450 kB CSS).
+ * West Indies (`WI`) has no ISO country code, so it uses a matching 4:3 maroon & gold stumps emblem.
+ */
+const FLAG_ASSETS: Record<string, string> = {
+  IND: flagIn,
+  AUS: flagAu,
+  ENG: flagGbEng,
+  SA: flagZa,
+  NZ: flagNz,
+  PAK: flagPk,
+  SL: flagLk,
+  BAN: flagBd,
+  AFG: flagAf,
+  IRE: flagIe,
+  ZIM: flagZw,
+  SCO: flagGbSct,
+  NED: flagNl,
+  USA: flagUs,
+  CAN: flagCa,
+  NAM: flagNa,
+  NEP: flagNp,
+  OMA: flagOm,
+  UAE: flagAe,
+  PNG: flagPg,
+};
 
 export const TeamFlag: React.FC<TeamFlagProps> = ({ code, size = 'sm', className = '' }) => {
   const normalized = (code || '').trim().toUpperCase();
+  const src = FLAG_ASSETS[normalized];
+  const baseClass = `inline-block rounded-[3px] border border-sandstone/90 flex-shrink-0 overflow-hidden object-cover shadow-[0_1px_2px_rgba(28,30,33,0.08)] ${SIZE_CLASSES[size]} ${className}`;
+
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={`${normalized} flag`}
+        data-team-flag={normalized}
+        loading="lazy"
+        decoding="async"
+        className={baseClass}
+      />
+    );
+  }
+
+  if (normalized === 'WI') {
+    return (
+      <svg
+        viewBox="0 0 24 18"
+        role="img"
+        aria-label="WI flag"
+        data-team-flag="WI"
+        className={baseClass}
+      >
+        <rect width="24" height="18" fill="#7B0041" />
+        <rect x="0" y="14.8" width="24" height="3.2" fill="#D4AF37" />
+        <circle cx="12" cy="8.5" r="4.1" fill="none" stroke="#F7F3EB" strokeWidth="0.75" opacity="0.75" />
+        <rect x="10.1" y="5.7" width="0.9" height="6.2" rx="0.3" fill="#F7F3EB" />
+        <rect x="11.55" y="5.3" width="0.9" height="6.6" rx="0.3" fill="#F7F3EB" />
+        <rect x="13.0" y="5.7" width="0.9" height="6.2" rx="0.3" fill="#F7F3EB" />
+        <circle cx="12" cy="4.4" r="1.1" fill="#D4AF37" />
+      </svg>
+    );
+  }
+
   return (
     <svg
-      viewBox="0 0 24 16"
+      viewBox="0 0 24 18"
       role="img"
       aria-label={`${normalized} flag`}
       data-team-flag={normalized}
-      className={`inline-block rounded-[3px] border border-sandstone/90 flex-shrink-0 shadow-[0_1px_2px_rgba(28,30,33,0.08)] ${SIZE_CLASSES[size]} ${className}`}
+      className={baseClass}
     >
-      {renderFlagArtwork(normalized)}
+      <rect width="24" height="18" fill="#EBE3D5" />
+      <text
+        x="12"
+        y="11.8"
+        textAnchor="middle"
+        fontSize="7"
+        fontWeight="800"
+        fill="#1C1E21"
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
+      >
+        {normalized.slice(0, 3)}
+      </text>
     </svg>
   );
 };
