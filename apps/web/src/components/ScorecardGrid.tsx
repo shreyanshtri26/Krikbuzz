@@ -51,7 +51,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
   }
 
   return (
-    <section id="scorecard" className="space-y-5">
+    <section id="scorecard" className="scroll-mt-20 space-y-5">
       {/* Batting Table */}
       <div className="rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card">
         <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex flex-wrap items-center justify-between gap-2">

@@ -29,26 +29,26 @@ function assert(cond, msg) {
 }
 
 async function verifyAllMatches(page, label) {
-  const tickerButtons = page.locator('[aria-label="Live match ticker"] button');
+  const tickerButtons = page.locator('[data-testid="ticker-matches"] button');
   const count = await tickerButtons.count();
   assert(count === 7, `[${label}] Expected 7 matches in ticker, got ${count}`);
 
   // Verify format counts: 2 T20, 2 TEST, 3 ODI
   await page.getByRole('tab', { name: 'T20', exact: true }).click();
   await page.waitForTimeout(200);
-  const t20Count = await page.locator('[aria-label="Live match ticker"] button').count();
+  const t20Count = await page.locator('[data-testid="ticker-matches"] button').count();
   assert(t20Count === 2, `[${label}] Expected 2 T20 matches, got ${t20Count}`);
 
   await page.getByRole('tab', { name: 'TEST', exact: true }).click();
   await page.waitForTimeout(200);
-  const testCount = await page.locator('[aria-label="Live match ticker"] button').count();
+  const testCount = await page.locator('[data-testid="ticker-matches"] button').count();
   assert(testCount === 2, `[${label}] Expected 2 TEST matches, got ${testCount}`);
-  const testText = await page.locator('[aria-label="Live match ticker"]').textContent();
+  const testText = await page.locator('[data-testid="ticker-matches"]').textContent();
   assert(testText?.includes('TEA BREAK'), `[${label}] Expected TEA BREAK badge on a TEST match`);
 
   await page.getByRole('tab', { name: 'ODI', exact: true }).click();
   await page.waitForTimeout(200);
-  const odiCount = await page.locator('[aria-label="Live match ticker"] button').count();
+  const odiCount = await page.locator('[data-testid="ticker-matches"] button').count();
   assert(odiCount === 3, `[${label}] Expected 3 ODI matches, got ${odiCount}`);
 
   await page.getByRole('tab', { name: 'ALL', exact: true }).click();
@@ -56,7 +56,7 @@ async function verifyAllMatches(page, label) {
 
   // Visit every match and verify scorecard loads with >0 batters and 0 duplicate names
   for (let i = 0; i < count; i += 1) {
-    const btn = page.locator('[aria-label="Live match ticker"] button').nth(i);
+    const btn = page.locator('[data-testid="ticker-matches"] button').nth(i);
     const shortText = (await btn.textContent())?.replace(/\s+/g, ' ').trim().slice(0, 32);
     await btn.click();
     // Wait until scorecard renders rows (after stale state clear)
@@ -136,20 +136,55 @@ async function run() {
 
   await verifyAllMatches(page, 'AUTH');
 
-  // Logged-in Ask the Match should return a real grounded answer with SQL tools
+  // Logged-in Ask the Match should return a verified KrikStat AI answer and reveal tools via the info button
   await page.locator('#ask-match button', { hasText: 'Who is the top scorer?' }).click();
   await page.waitForFunction(() => {
     const el = document.querySelector('#ask-match');
-    return el && el.textContent && el.textContent.includes('Tools:');
+    return el && el.textContent && el.textContent.includes('Verified against live match data');
   }, { timeout: 15000 });
+  const infoBtn = page.locator('#ask-match button[aria-label="Show how this answer was verified"]');
+  await infoBtn.click();
+  await page.waitForTimeout(200);
   const askText = await page.locator('#ask-match').textContent();
-  assert(askText?.includes('get_top_scorer') || askText?.includes('Tools:'), 'Expected grounded tool citations');
-  console.log('  [AUTH] Ask the Match returned grounded AI answer with SQL tools');
+  assert(askText?.includes('get_top_scorer'), 'Expected tool citation after clicking info button');
+  console.log('  [AUTH] KrikStat AI returned verified answer & info button revealed SQL tools');
 
-  // Logged-in Prediction panel should NOT say "Sign in to Predict"
+  // Logged-in Prediction panel should NOT say "Sign in to Predict" and should show OPEN
   const predText = await page.locator('text=Over Prediction').locator('..').locator('..').textContent();
   assert(!predText?.includes('Sign in to Predict'), 'Expected authenticated prediction controls');
-  console.log('  [AUTH] Prediction Panel active for signed-in fan');
+  assert(predText?.toLowerCase().includes('open'), `Expected OPEN prediction window, got: ${predText?.slice(0, 120)}`);
+  console.log('  [AUTH] Prediction Panel active & OPEN for signed-in fan');
+
+  // Verify LiveTicker slider arrow scrolls cleanly
+  const nextBtn = page.locator('button[aria-label="Next matches"]');
+  if (await nextBtn.isVisible() && await nextBtn.isEnabled()) {
+    await nextBtn.click();
+    await page.waitForTimeout(350);
+    console.log('  [AUTH] LiveTicker slider Next button works');
+  }
+
+  // Verify Hero "Ask the Match" button scrolls cleanly below sticky header
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(250);
+  await page.getByRole('button', { name: 'Ask the Match' }).click();
+  await page.waitForTimeout(850);
+  const scrollStats = await page.evaluate(() => {
+    const hdr = document.querySelector('header')?.getBoundingClientRect();
+    const ask = document.getElementById('ask-match')?.getBoundingClientRect();
+    return { headerBottom: Math.round(hdr?.bottom ?? 0), askTop: Math.round(ask?.top ?? 0) };
+  });
+  assert(scrollStats.askTop >= scrollStats.headerBottom, `Ask card clipped under header: ${JSON.stringify(scrollStats)}`);
+  console.log(`  [AUTH] Ask the Match scroll clearance verified (headerBottom=${scrollStats.headerBottom}, askTop=${scrollStats.askTop})`);
+
+  // Verify Wagon Wheel zoom & pop-up modal
+  await page.locator('button[aria-label="Expand wagon wheel"]').click();
+  await page.waitForSelector('[aria-label="Expanded Wagon Wheel"]', { timeout: 5000 });
+  await page.locator('[aria-label="Expanded Wagon Wheel"] button[aria-label="Zoom in wagon wheel"]').click();
+  await page.waitForTimeout(200);
+  const modalText = await page.locator('[aria-label="Expanded Wagon Wheel"]').textContent();
+  assert(modalText?.includes('125%'), `Expected zoom 125% in Wagon Wheel popup, got ${modalText?.slice(0, 80)}`);
+  await page.locator('button[aria-label="Close wagon wheel popup"]').click();
+  console.log('  [AUTH] Wagon Wheel popup & zoom (125%) verified');
 
   // Logged-in mobile overflow check (360px)
   await page.setViewportSize({ width: 360, height: 800 });

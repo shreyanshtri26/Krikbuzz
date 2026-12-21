@@ -152,9 +152,8 @@ export default function App() {
       void loadMyPredictions(activeMatchId);
     },
     onOverStatus: (info) => {
-      if (info.status === 'locked') {
-        setOverWindow({ innings: info.innings, over: info.over, status: 'locked' });
-      } else if (info.status === 'completed') {
+      if (info.status === 'locked' || info.status === 'completed') {
+        // Advance immediately to the next open upcoming over so fans can always predict
         setOverWindow({ innings: info.innings, over: info.over + 1, status: 'open' });
       } else {
         setOverWindow({ innings: info.innings, over: info.over, status: 'open' });
@@ -255,8 +254,11 @@ export default function App() {
 
       {/* Top Live Match Ticker */}
       <LiveTicker
+        allMatches={matches}
         matches={filteredMatches.length > 0 ? filteredMatches : matches}
         activeMatchId={activeMatchId}
+        formatFilter={formatFilter}
+        onFormatChange={setFormatFilter}
         onSelectMatch={(id) => setActiveMatchId(id)}
       />
 
@@ -274,11 +276,19 @@ export default function App() {
         formatFilter={formatFilter}
         onFormatChange={setFormatFilter}
         onJumpToScorecard={() =>
-          document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth' })
+          document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }
-        onOpenAsk={() =>
-          document.getElementById('ask-match')?.scrollIntoView({ behavior: 'smooth' })
-        }
+        onOpenAsk={() => {
+          const el = document.getElementById('ask-match');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.add('ring-2', 'ring-terracotta');
+            setTimeout(() => {
+              el.classList.remove('ring-2', 'ring-terracotta');
+              document.getElementById('ask-match-input')?.focus({ preventScroll: true });
+            }, 600);
+          }
+        }}
       />
 
       {/* Main Match Centre Dashboard Grid */}
