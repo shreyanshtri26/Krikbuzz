@@ -18,7 +18,7 @@ askRouter.post(
   validateBody(askSchema),
   async (req, res, next) => {
     try {
-      const matchId = req.params.id;
+      const matchId = String(req.params.id);
       const { question } = req.body as z.infer<typeof askSchema>;
 
       const match = await getMatchById(matchId);

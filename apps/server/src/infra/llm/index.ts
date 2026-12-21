@@ -342,7 +342,10 @@ export async function generateInningsHighlights(matchId: string, innings: number
     }
   }
 
-  const sb = scoreboard && 'current' in scoreboard ? scoreboard.current : { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
+  const sb =
+    scoreboard && 'current' in scoreboard && scoreboard.current
+      ? scoreboard.current
+      : { runs: 0, wickets: 0, overs: '0.0', runRate: 0 };
   const topBat = batting.stats[0];
   const topBowl = bowling.stats[0];
   return [
