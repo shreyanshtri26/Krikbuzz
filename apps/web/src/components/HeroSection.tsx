@@ -118,7 +118,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="lg:col-span-5">
             {match && score ? (
               <div
-                className="rounded-2xl bg-sand/95 backdrop-blur-sm border border-sandstone p-5 sm:p-6 shadow-elevated"
+                className="relative z-10 rounded-2xl bg-sand border border-sandstone p-4 sm:p-6 shadow-elevated"
                 aria-live="polite"
                 aria-atomic="true"
               >
@@ -155,28 +155,28 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-sandstone">
-                  <div className="rounded-lg bg-parchment border border-sandstone p-2.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 mt-5 pt-4 border-t border-sandstone">
+                  <div className="rounded-lg bg-parchment border border-sandstone p-2 sm:p-2.5 min-w-0">
+                    <div className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-normal sm:tracking-wider text-taupe truncate">
                       Run Rate
                     </div>
-                    <div className="font-mono text-base font-bold tabular-nums text-charcoal">
+                    <div className="font-mono text-sm sm:text-base font-bold tabular-nums text-charcoal">
                       {score.runRate.toFixed(2)}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-parchment border border-sandstone p-2.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
+                  <div className="rounded-lg bg-parchment border border-sandstone p-2 sm:p-2.5 min-w-0">
+                    <div className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-normal sm:tracking-wider text-taupe truncate">
                       Projected
                     </div>
-                    <div className="font-mono text-base font-bold tabular-nums text-charcoal">
+                    <div className="font-mono text-sm sm:text-base font-bold tabular-nums text-charcoal">
                       {Math.round(score.runRate * match.totalOvers)}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-parchment border border-sandstone p-2.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-taupe">
+                  <div className="rounded-lg bg-parchment border border-sandstone p-2 sm:p-2.5 min-w-0">
+                    <div className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-normal sm:tracking-wider text-taupe truncate">
                       Opposition
                     </div>
-                    <div className="font-mono text-base font-bold text-charcoal">
+                    <div className="font-mono text-sm sm:text-base font-bold text-charcoal truncate">
                       {match.teams.bShort}
                     </div>
                   </div>

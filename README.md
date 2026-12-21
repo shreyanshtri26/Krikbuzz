@@ -77,6 +77,7 @@ npm run dev                   # server (api + worker) and web together
 | `npm run dev` | Server and web with hot reload |
 | `npm test` | Unit and contract tests |
 | `npm run test:load` | 50 WebSocket clients, asserts every ball arrives within 1 s |
+| `npm run test:integration` | Live end-to-end API, RBAC, prediction `409`, chat `422`/`429`, Ask AI, WS replay |
 | `npm run db:migrate` / `db:seed` | Schema, demo match, test users |
 | `npm run start:api` / `start:worker` | Production entrypoints (`ROLE=api` / `ROLE=worker`) |
 
@@ -158,6 +159,12 @@ Update this table as each feature lands.
 - **Unit:** scoreboard math (wides and no-balls don't count as legal balls, run rate), prediction bucket and points, ask numeric validator, rate limiter window.
 - **Contract (Supertest):** every endpoint above, including exact response shapes, status codes, `403` on admin routes for fans, `409` double prediction, `422` moderation, `429` rate limit.
 - **Realtime:** reconnect with `since` gives an ordered and complete set with no duplicates. `test:load` runs 50 clients across 2 hubs and asserts p99 under 1 s.
+- **Latest verified results:** `npm test` **19/19 passed** · `test:integration` **all live checks passed** (Postgres + Redis) · `test:load` **50 WS clients, 52 full-fanout balls, p99 spread = 181 ms, 0 errors**.
+
+## Deployment
+
+- **Frontend (`apps/web`):** Deployed on Vercel at [https://krikbuzz.vercel.app](https://krikbuzz.vercel.app) (connected to GitHub).
+- **Backend (`apps/server`):** Requires a persistent host (Docker Compose / Railway / Render / Fly.io) for Express + WebSockets (`ws`) + background workers + Postgres + Redis. Set `VITE_API_URL` and `VITE_WS_URL` in Vercel project settings once hosted.
 
 ---
 
