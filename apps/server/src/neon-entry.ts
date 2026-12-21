@@ -196,7 +196,7 @@ async function processSimulatedBallSideEffects(
   // Immediately broadcast ball to every socket in this isolate BEFORE slow LLM call
   if (room) {
     room.cachedBalls.push({ seq: wire.seq, raw: rawBall });
-    if (room.cachedBalls.length > 600) room.cachedBalls.shift();
+    if (room.cachedBalls.length > 800) room.cachedBalls.shift();
     if (wire.seq > room.maxSeq) room.maxSeq = wire.seq;
     room.lastLoadedAt = Date.now();
     broadcastBall(room, wire.seq, rawBall);
@@ -308,7 +308,7 @@ function startRoomTimers(room: RoomState): void {
         for (const row of qRes.rows) {
           const raw = JSON.stringify(formatBallWire(row, row.score_snapshot));
           room.cachedBalls.push({ seq: row.seq, raw });
-          if (room.cachedBalls.length > 600) room.cachedBalls.shift();
+          if (room.cachedBalls.length > 800) room.cachedBalls.shift();
           if (row.seq > room.maxSeq) room.maxSeq = row.seq;
           broadcastBall(room, row.seq, raw);
         }

@@ -53,7 +53,8 @@ export function useMatchSocket(matchId: string, callbacks: MatchSocketCallbacks)
         bySeq.set(b.seq, existing ? { ...existing, ...b, commentary: b.commentary ?? existing.commentary } : b);
       }
       const sorted = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-      return sorted.slice(-120);
+      // Keep up to 800 deliveries so both innings stay intact for Worm, Manhattan & Compare graphs
+      return sorted.slice(-800);
     });
   }, []);
 
