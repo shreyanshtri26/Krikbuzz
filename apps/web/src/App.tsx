@@ -453,7 +453,7 @@ export default function App() {
             </span>
             <div className="min-w-0">
               <div className="text-xs font-bold text-charcoal">Match Momentum Graphs</div>
-              <div className="text-[11px] text-taupe truncate">Dual-innings worm & Test combo bars</div>
+              <div className="text-[11px] text-taupe truncate">Live line & bar graphs (Runs vs Overs)</div>
             </div>
           </button>
           <button

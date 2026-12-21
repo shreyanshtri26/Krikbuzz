@@ -47,10 +47,16 @@ describe('buildMatchChartData', () => {
     expect(res.innings1[0].wickets).toBe(1);
     expect(res.innings1[0].wicketDetails).toHaveLength(1);
     expect(res.innings1[0].legalBalls).toBe(4);
+    expect(res.innings1[0].isComplete).toBe(false);
+    expect(res.innings1[0].overLabel).toBe('0.4');
+    expect(res.innings1[0].overProgress).toBeCloseTo(4 / 6, 2);
     expect(res.innings1[1].cumulativeRuns).toBe(16);
     expect(res.innings1[1].cumulativeWickets).toBe(1);
+    expect(res.innings1[1].overLabel).toBe('1.1');
     expect(res.innings2).toHaveLength(1);
     expect(res.innings2[0].cumulativeRuns).toBe(2);
+    expect(res.innings2[0].overLabel).toBe('0.1');
+    expect(res.innings2[0].overProgress).toBeCloseTo(1 / 6, 2);
     expect(res.maxOver).toBe(2);
     expect(res.maxCumulativeRuns).toBe(16);
     expect(res.maxOverRuns).toBe(10);
