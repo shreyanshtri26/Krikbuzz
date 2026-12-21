@@ -15,6 +15,11 @@ const PAD = { top: 26, right: 24, bottom: 40, left: 56 };
 const INNER_W = CHART_W - PAD.left - PAD.right;
 const INNER_H = CHART_H - PAD.top - PAD.bottom;
 
+// High-contrast broadcast palette on crisp white/parchment (clearly distinct on mobile & desktop)
+const INN1_COLOR = '#1D4ED8'; // Royal Broadcast Blue
+const INN2_COLOR = '#E05A2B'; // Terracotta Boundary Orange
+const WICKET_COLOR = '#DC2626'; // Crimson Cricket Ball Red
+
 /**
  * Renders a crisp cricket-ball wicket marker (Terracotta sphere, curved seam, and tiny 'W')
  * scaled up smoothly when its over is hovered.
@@ -35,7 +40,7 @@ const WicketBallMarker: React.FC<{
         transformOrigin: `${cx}px ${cy}px`,
       }}
     >
-      <circle cx={cx} cy={cy} r={r} fill="#E05A2B" stroke={strokeColor} strokeWidth="1.6" />
+      <circle cx={cx} cy={cy} r={r} fill={WICKET_COLOR} stroke={strokeColor} strokeWidth="1.7" />
       <path
         d={`M ${(cx - r * 0.62).toFixed(1)} ${(cy - r * 0.45).toFixed(1)} Q ${cx.toFixed(1)} ${(cy - r * 0.1).toFixed(1)} ${(cx + r * 0.62).toFixed(1)} ${(cy - r * 0.45).toFixed(1)}`}
         fill="none"
@@ -94,7 +99,7 @@ const ChartHoverTooltip: React.FC<HoverTooltipProps> = ({
 
       {hoveredInn1 && (
         <div className="space-y-0.5">
-          <div className="font-mono text-charcoal">
+          <div className="font-mono" style={{ color: INN1_COLOR }}>
             <strong>{teamAShort}:</strong> {hoveredInn1.runs}r · cum {hoveredInn1.cumulativeRuns}/{hoveredInn1.cumulativeWickets} (RR {hoveredInn1.runRate.toFixed(2)})
             {!hoveredInn1.isComplete && (
               <span className="ml-1 text-[9px] font-bold text-pitch uppercase">
@@ -103,7 +108,7 @@ const ChartHoverTooltip: React.FC<HoverTooltipProps> = ({
             )}
           </div>
           {hoveredInn1.wicketDetails.map((w, idx) => (
-            <div key={`tt1-${idx}`} className="text-[10px] text-terracotta font-semibold leading-tight">
+            <div key={`tt1-${idx}`} className="text-[10px] text-red-600 font-semibold leading-tight">
               ● W {formatCricketOverBall(w.over, w.ball)}: {w.batter} ({w.dismissal})
             </div>
           ))}
@@ -112,7 +117,7 @@ const ChartHoverTooltip: React.FC<HoverTooltipProps> = ({
 
       {hoveredInn2 && (
         <div className="space-y-0.5 pt-0.5 border-t border-sandstone/50">
-          <div className="font-mono text-terracotta">
+          <div className="font-mono" style={{ color: INN2_COLOR }}>
             <strong>{teamBShort}:</strong> {hoveredInn2.runs}r · cum {hoveredInn2.cumulativeRuns}/{hoveredInn2.cumulativeWickets} (RR {hoveredInn2.runRate.toFixed(2)})
             {!hoveredInn2.isComplete && (
               <span className="ml-1 text-[9px] font-bold text-pitch uppercase">
@@ -121,7 +126,7 @@ const ChartHoverTooltip: React.FC<HoverTooltipProps> = ({
             )}
           </div>
           {hoveredInn2.wicketDetails.map((w, idx) => (
-            <div key={`tt2-${idx}`} className="text-[10px] text-charcoal font-semibold leading-tight">
+            <div key={`tt2-${idx}`} className="text-[10px] text-red-600 font-semibold leading-tight">
               ● W {formatCricketOverBall(w.over, w.ball)}: {w.batter} ({w.dismissal})
             </div>
           ))}
@@ -250,10 +255,10 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
             <span className="inline-flex items-center gap-1.5">
               <TeamFlag code={teamAShort} size="xs" />
               <span
-                className="w-2.5 rounded-full inline-block"
+                className="w-3 rounded-full inline-block"
                 style={{
-                  backgroundColor: chartTab === 'bar' && isTest && data.innings2.length === 0 ? '#D6CBB9' : '#1C1E21',
-                  height: chartTab === 'bar' ? 8 : 3,
+                  backgroundColor: INN1_COLOR,
+                  height: chartTab === 'bar' ? 8 : 3.5,
                 }}
               />
               {teamAShort}
@@ -262,14 +267,20 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
               <span className="inline-flex items-center gap-1.5">
                 <TeamFlag code={teamBShort} size="xs" />
                 <span
-                  className="w-2.5 rounded-full bg-terracotta inline-block"
-                  style={{ height: chartTab === 'bar' ? 8 : 3 }}
+                  className="w-3 rounded-full inline-block"
+                  style={{
+                    backgroundColor: INN2_COLOR,
+                    height: chartTab === 'bar' ? 8 : 3.5,
+                  }}
                 />
                 {teamBShort}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 text-terracotta">
-              <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-terracotta text-white text-[8px] font-black">
+            <span className="inline-flex items-center gap-1" style={{ color: WICKET_COLOR }}>
+              <span
+                className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full text-white text-[8px] font-black"
+                style={{ backgroundColor: WICKET_COLOR }}
+              >
                 W
               </span>
               Wicket
@@ -322,7 +333,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
         </div>
       </div>
 
-      <div className="p-4 sm:p-5 bg-parchment">
+      <div className="p-3 sm:p-5 bg-[#FFFDF9]">
         {!hasData ? (
           <div className="h-[210px] flex items-center justify-center text-xs text-taupe bg-parchment rounded-lg border border-sandstone/70">
             Waiting for the first delivery to plot live runs vs overs…
@@ -438,8 +449,8 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
               {data.innings1.length >= 1 && (
                 <polyline
                   fill="none"
-                  stroke="#1C1E21"
-                  strokeWidth="2.6"
+                  stroke={INN1_COLOR}
+                  strokeWidth="2.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={buildWormPolyline(data.innings1)}
@@ -453,6 +464,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                     cy={yForCumRuns(p.cumulativeRuns)}
                     count={p.wickets}
                     hovered={hoveredOver === p.over}
+                    strokeColor="#FFFFFF"
                   />
                 ) : (
                   <g key={`l1-d-${p.over}`}>
@@ -461,18 +473,18 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                         cx={xForOver(p.overProgress)}
                         cy={yForCumRuns(p.cumulativeRuns)}
                         r="7.5"
-                        fill="#1C1E21"
-                        opacity="0.18"
+                        fill={INN1_COLOR}
+                        opacity="0.2"
                         className="animate-pulse"
                       />
                     )}
                     <circle
                       cx={xForOver(p.overProgress)}
                       cy={yForCumRuns(p.cumulativeRuns)}
-                      r={hoveredOver === p.over || !p.isComplete ? 4.2 : 2.4}
-                      fill="#1C1E21"
-                      stroke="#F7F3EB"
-                      strokeWidth="1.2"
+                      r={hoveredOver === p.over || !p.isComplete ? 4.3 : 2.5}
+                      fill={INN1_COLOR}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.3"
                     />
                   </g>
                 ),
@@ -481,7 +493,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
               {data.innings2.length >= 1 && (
                 <polyline
                   fill="none"
-                  stroke="#E05A2B"
+                  stroke={INN2_COLOR}
                   strokeWidth="2.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -496,7 +508,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                     cy={yForCumRuns(p.cumulativeRuns)}
                     count={p.wickets}
                     hovered={hoveredOver === p.over}
-                    strokeColor="#1C1E21"
+                    strokeColor="#0F172A"
                   />
                 ) : (
                   <g key={`l2-d-${p.over}`}>
@@ -505,7 +517,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                         cx={xForOver(p.overProgress)}
                         cy={yForCumRuns(p.cumulativeRuns)}
                         r="7.5"
-                        fill="#E05A2B"
+                        fill={INN2_COLOR}
                         opacity="0.24"
                         className="animate-pulse"
                       />
@@ -514,9 +526,9 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                       cx={xForOver(p.overProgress)}
                       cy={yForCumRuns(p.cumulativeRuns)}
                       r={hoveredOver === p.over || !p.isComplete ? 4.4 : 2.5}
-                      fill="#E05A2B"
-                      stroke="#F7F3EB"
-                      strokeWidth="1.2"
+                      fill={INN2_COLOR}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.3"
                     />
                   </g>
                 ),
@@ -665,13 +677,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                           width={barWidth}
                           height={Math.max(2, PAD.top + INNER_H - yForOverRuns(p1.runs))}
                           rx="2"
-                          fill={
-                            isTest && data.innings2.length === 0
-                              ? p1.wickets > 0
-                                ? '#E05A2B'
-                                : '#D6CBB9'
-                              : '#1C1E21'
-                          }
+                          fill={INN1_COLOR}
                           stroke={!p1.isComplete ? '#2E6F40' : undefined}
                           strokeWidth={!p1.isComplete ? '1.4' : undefined}
                           strokeDasharray={!p1.isComplete ? '3 2' : undefined}
@@ -684,6 +690,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                             cy={Math.max(PAD.top + 8, yForOverRuns(p1.runs) - 9)}
                             count={p1.wickets}
                             hovered={isHov}
+                            strokeColor="#FFFFFF"
                           />
                         )}
                       </>
@@ -697,7 +704,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                           width={barWidth}
                           height={Math.max(2, PAD.top + INNER_H - yForOverRuns(p2.runs))}
                           rx="2"
-                          fill="#E05A2B"
+                          fill={INN2_COLOR}
                           stroke={!p2.isComplete ? '#2E6F40' : undefined}
                           strokeWidth={!p2.isComplete ? '1.4' : undefined}
                           strokeDasharray={!p2.isComplete ? '3 2' : undefined}
@@ -710,7 +717,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                             cy={Math.max(PAD.top + 8, yForOverRuns(p2.runs) - 9)}
                             count={p2.wickets}
                             hovered={isHov}
-                            strokeColor="#1C1E21"
+                            strokeColor="#0F172A"
                           />
                         )}
                       </>
