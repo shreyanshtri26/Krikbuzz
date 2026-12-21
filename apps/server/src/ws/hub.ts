@@ -1,6 +1,6 @@
 import type http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { subscribeMatchPattern } from '../infra/bus.js';
+import { ensureMatchChannelSubscribed, subscribeMatchPattern } from '../infra/bus.js';
 import { getCachedBallsSince, type CachedBall } from '../infra/cache.js';
 import { formatBallWire, getBallsSince } from '../infra/repos/balls.js';
 import { isRedisHealthy, hasRedisConfig } from '../infra/redis.js';
@@ -233,6 +233,7 @@ export async function attachWsHub(server: http.Server): Promise<WsHubHandle> {
 
       // Step 1: Subscribe FIRST & buffer incoming live events
       joinRoom(meta);
+      void ensureMatchChannelSubscribed(matchId);
 
       ws.on('pong', () => {
         meta.isAlive = true;

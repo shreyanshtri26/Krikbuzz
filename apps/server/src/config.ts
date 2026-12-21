@@ -23,6 +23,7 @@ export const config = {
   dbPoolMax: Number(process.env.DB_POOL_MAX ?? 20),
 
   redisUrl: (process.env.REDIS_URL ?? '').trim(),
+  redisShardedPubSub: (process.env.REDIS_SHARDED_PUBSUB ?? 'false').toLowerCase() === 'true',
 
   simulatorEnabled: (process.env.SIMULATOR_ENABLED ?? 'true').toLowerCase() === 'true',
   simulatorIntervalMs: Number(process.env.SIMULATOR_INTERVAL_MS ?? 2500),

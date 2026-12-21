@@ -431,8 +431,18 @@ const pushSubSchema = z.object({
   matchId: z.string().optional(),
 });
 
-// ---- Health ----
+// ---- Health & Metrics ----
 app.get('/api/health', (c) => c.json({ status: 'ok' }));
+
+app.get('/api/metrics', (c) => {
+  let wsClients = 0;
+  for (const r of rooms.values()) wsClients += r.sockets.size;
+  return c.json({
+    ...getMetricsSnapshot(),
+    wsActiveClients: wsClients,
+    activeRooms: rooms.size,
+  });
+});
 
 app.get('/api/health/deep', async (c) => {
   const dbOk = await checkDbHealth();
