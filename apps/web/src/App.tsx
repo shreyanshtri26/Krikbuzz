@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { LogOut, Play, User as UserIcon } from 'lucide-react';
 import type {
   ChatMessage,
@@ -57,6 +57,10 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [simNotice, setSimNotice] = useState<string | null>(null);
 
+  const activeMatchIdRef = useRef(activeMatchId);
+  activeMatchIdRef.current = activeMatchId;
+  const scorecardDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const filteredMatches = useMemo(() => {
     if (formatFilter === 'ALL') return matches;
     return matches.filter((m) => m.format === formatFilter);
@@ -70,15 +74,17 @@ export default function App() {
   const loadScorecard = useCallback(async (id: string) => {
     try {
       const data = await request<ScorecardPayload>(`/api/matches/${encodeURIComponent(id)}/scorecard`);
+      if (activeMatchIdRef.current !== id) return; // drop stale response from previous match
       setScorecard(data);
       setScorecardError(null);
       setSummaries(data.summaries ?? []);
       if (data.predictionWindow) setOverWindow(data.predictionWindow);
       if (data.scoreboard?.current) setLiveScore(data.scoreboard.current);
     } catch (err) {
+      if (activeMatchIdRef.current !== id) return;
       setScorecardError(err instanceof Error ? err.message : 'Unable to fetch scorecard');
     } finally {
-      setScorecardLoading(false);
+      if (activeMatchIdRef.current === id) setScorecardLoading(false);
     }
   }, [request]);
 
@@ -100,6 +106,7 @@ export default function App() {
         request<{ entries: LeaderboardEntry[] }>(`/api/matches/${encodeURIComponent(id)}/leaderboard`),
         request<{ messages: ChatMessage[] }>(`/api/matches/${encodeURIComponent(id)}/chat`),
       ]);
+      if (activeMatchIdRef.current !== id) return;
       setLeaderboard(lb.entries ?? []);
       setChatMessages(chat.messages ?? []);
     } catch {
@@ -116,6 +123,7 @@ export default function App() {
       const data = await request<{ predictions: UserPrediction[]; results: OverResult[] }>(
         `/api/matches/${encodeURIComponent(id)}/predictions/me`,
       );
+      if (activeMatchIdRef.current !== id) return;
       setUserPredictions(data.predictions ?? []);
       setRecentResults(data.results ?? []);
     } catch {
@@ -138,11 +146,18 @@ export default function App() {
 
   const { balls, connection } = useMatchSocket(activeMatchId, {
     onScore: (score) => {
+      const targetId = activeMatchIdRef.current;
       setLiveScore(score);
       setMatches((prev) =>
-        prev.map((m) => (m.id === activeMatchId ? { ...m, score } : m)),
+        prev.map((m) => (m.id === targetId ? { ...m, score } : m)),
       );
-      void loadScorecard(activeMatchId);
+      // Debounce scorecard refresh so WS replay bursts trigger 1 fetch instead of N
+      if (scorecardDebounceRef.current) clearTimeout(scorecardDebounceRef.current);
+      scorecardDebounceRef.current = setTimeout(() => {
+        if (activeMatchIdRef.current === targetId) {
+          void loadScorecard(targetId);
+        }
+      }, 300);
     },
     onChat: (msg) => {
       setChatMessages((prev) => (prev.some((x) => x.id === msg.id) ? prev : [...prev, msg]));
@@ -328,6 +343,7 @@ export default function App() {
           {/* Right column: Predictions, Ask the Match, Leaderboard, Chat */}
           <div className="lg:col-span-4 space-y-6">
             <PredictionPanel
+              key={`pred-${activeMatchId}`}
               matchId={activeMatchId}
               innings={overWindow.innings}
               overNumber={overWindow.over}
@@ -340,6 +356,7 @@ export default function App() {
             />
 
             <AskMatch
+              key={`ask-${activeMatchId}`}
               isAuthenticated={isAuthenticated}
               onRequestAuth={() => setAuthModalOpen(true)}
               onAsk={handleAsk}
