@@ -96,7 +96,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
   return (
     <div
       id="ask-match"
-      className="rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-3.5"
+      className="scroll-mt-20 rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-3.5 transition-shadow duration-300"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -136,6 +136,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
         className="flex gap-2"
       >
         <input
+          id="ask-match-input"
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}

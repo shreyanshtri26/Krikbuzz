@@ -277,11 +277,19 @@ export default function App() {
         formatFilter={formatFilter}
         onFormatChange={setFormatFilter}
         onJumpToScorecard={() =>
-          document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth' })
+          document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }
-        onOpenAsk={() =>
-          document.getElementById('ask-match')?.scrollIntoView({ behavior: 'smooth' })
-        }
+        onOpenAsk={() => {
+          const el = document.getElementById('ask-match');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.add('ring-2', 'ring-terracotta');
+            setTimeout(() => {
+              el.classList.remove('ring-2', 'ring-terracotta');
+              document.getElementById('ask-match-input')?.focus({ preventScroll: true });
+            }, 600);
+          }
+        }}
       />
 
       {/* Main Match Centre Dashboard Grid */}
