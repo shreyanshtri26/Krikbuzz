@@ -31,13 +31,8 @@ function outcomeChip(b: BallEvent): { label: string; cls: string } {
 }
 
 export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
-  const [lang, setLang] = useState<CommentaryLang>(() => {
-    try {
-      return window.localStorage.getItem('krikbuzz_comm_lang') === 'hi' ? 'hi' : 'en';
-    } catch {
-      return 'en';
-    }
-  });
+  // Always default to English (Shastri & Bhogle) on every fresh load
+  const [lang, setLang] = useState<CommentaryLang>('en');
 
   useEffect(() => {
     try {
@@ -45,6 +40,7 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
     } catch {
       // ignore storage errors
     }
+    window.dispatchEvent(new CustomEvent('krikbuzz-lang-change', { detail: lang }));
   }, [lang]);
 
   const newestFirst = [...balls].reverse().slice(0, 30);
