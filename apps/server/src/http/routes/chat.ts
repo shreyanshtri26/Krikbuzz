@@ -25,7 +25,7 @@ const chatRateLimit = rateLimitMiddleware({
 
 chatRouter.get('/matches/:id/chat', async (req, res, next) => {
   try {
-    const messages = await listRecentChat(req.params.id, 50);
+    const messages = await listRecentChat(String(req.params.id), 50);
     res.json({ messages });
   } catch (err) {
     next(err);
@@ -39,7 +39,7 @@ chatRouter.post(
   validateBody(chatSchema),
   async (req, res, next) => {
     try {
-      const matchId = req.params.id;
+      const matchId = String(req.params.id);
       const { text } = req.body as z.infer<typeof chatSchema>;
 
       const match = await getMatchById(matchId);

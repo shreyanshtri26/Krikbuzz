@@ -26,7 +26,7 @@ predictionsRouter.post(
   validateBody(predictionSchema),
   async (req, res, next) => {
     try {
-      const matchId = req.params.id;
+      const matchId = String(req.params.id);
       const userId = req.user!.id;
       const { innings, over, bucket } = req.body as z.infer<typeof predictionSchema>;
 
@@ -86,7 +86,7 @@ predictionsRouter.post(
 
 predictionsRouter.get('/matches/:id/predictions/me', authenticate, async (req, res, next) => {
   try {
-    const matchId = req.params.id;
+    const matchId = String(req.params.id);
     const [predictions, results] = await Promise.all([
       getUserPredictions(matchId, req.user!.id),
       getRecentOverResults(matchId),
@@ -99,7 +99,7 @@ predictionsRouter.get('/matches/:id/predictions/me', authenticate, async (req, r
 
 predictionsRouter.get('/matches/:id/leaderboard', async (req, res, next) => {
   try {
-    const matchId = req.params.id;
+    const matchId = String(req.params.id);
     const cached = await getLeaderboardCache(matchId, 50);
     if (cached && cached.length > 0) {
       res.json({ entries: cached });

@@ -18,7 +18,7 @@ adminRouter.post(
   requireRole('admin'),
   async (req, res, next) => {
     try {
-      const matchId = req.params.id;
+      const matchId = String(req.params.id);
       const match = await getMatchById(matchId);
       if (!match) {
         next(new AppError(404, 'match_not_found', 'Match not found'));

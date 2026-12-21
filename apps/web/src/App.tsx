@@ -27,6 +27,7 @@ import { AskMatch } from './components/AskMatch';
 import { InningsSummary } from './components/InningsSummary';
 import { AuthModal } from './components/AuthModal';
 import { WagonWheel } from './components/WagonWheel';
+import { FixturesGrid } from './components/FixturesGrid';
 
 export default function App() {
   const { token, user, saveSession, logout, isAuthenticated } = useAuth();
@@ -343,6 +344,14 @@ export default function App() {
             />
           </div>
         </div>
+        <FixturesGrid
+          matches={filteredMatches.length > 0 ? filteredMatches : matches}
+          activeMatchId={activeMatchId}
+          onSelectMatch={(id) => {
+            setActiveMatchId(id);
+            document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        />
       </main>
 
       <footer className="bg-sand border-t border-sandstone mt-8">
