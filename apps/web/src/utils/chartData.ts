@@ -1,0 +1,94 @@
+import type { BallEvent } from '../types';
+
+export interface OverBucketPoint {
+  over: number;
+  runs: number;
+  cumulativeRuns: number;
+  wickets: number;
+  cumulativeWickets: number;
+  legalBalls: number;
+  runRate: number;
+}
+
+export interface DualInningsChartData {
+  innings1: OverBucketPoint[];
+  innings2: OverBucketPoint[];
+  maxOver: number;
+  maxCumulativeRuns: number;
+  maxOverRuns: number;
+  maxRunRate: number;
+  sessionBreakOver: number | null;
+}
+
+/**
+ * Aggregates ball-by-ball events into per-over series for both innings:
+ * - Cumulative runs (Worm line chart for T20 / ODI)
+ * - Runs per over (Manhattan bars & Test Combo Bar layer)
+ * - Cumulative run rate (Test Combo Line overlay)
+ * - Wicket markers per over
+ */
+export function buildMatchChartData(
+  balls: BallEvent[],
+  sessionNote?: string | null,
+): DualInningsChartData {
+  const aggregate = (innings: number): OverBucketPoint[] => {
+    const filtered = balls.filter((b) => b.innings === innings);
+    if (filtered.length === 0) return [];
+
+    const byOver = new Map<number, { runs: number; wickets: number; legalBalls: number }>();
+    for (const b of filtered) {
+      const overNo = Math.max(1, b.over);
+      const prev = byOver.get(overNo) ?? { runs: 0, wickets: 0, legalBalls: 0 };
+      prev.runs += (b.runs ?? 0) + (b.extras ?? 0);
+      if (b.wicket) prev.wickets += 1;
+      if (b.isLegal) prev.legalBalls += 1;
+      byOver.set(overNo, prev);
+    }
+
+    const sortedOvers = [...byOver.keys()].sort((a, b) => a - b);
+    let cumRuns = 0;
+    let cumWickets = 0;
+    let cumLegal = 0;
+
+    return sortedOvers.map((over) => {
+      const entry = byOver.get(over)!;
+      cumRuns += entry.runs;
+      cumWickets += entry.wickets;
+      cumLegal += entry.legalBalls;
+      const runRate = cumLegal > 0 ? Number(((cumRuns / cumLegal) * 6).toFixed(2)) : 0;
+      return {
+        over,
+        runs: entry.runs,
+        cumulativeRuns: cumRuns,
+        wickets: entry.wickets,
+        cumulativeWickets: cumWickets,
+        legalBalls: entry.legalBalls,
+        runRate,
+      };
+    });
+  };
+
+  const innings1 = aggregate(1);
+  const innings2 = aggregate(2);
+  const all = [...innings1, ...innings2];
+
+  const maxOver = Math.max(1, ...all.map((p) => p.over));
+  const maxCumulativeRuns = Math.max(10, ...all.map((p) => p.cumulativeRuns));
+  const maxOverRuns = Math.max(6, ...all.map((p) => p.runs));
+  const maxRunRate = Math.max(3, ...all.map((p) => p.runRate));
+
+  const sessionBreakOver =
+    sessionNote && sessionNote.trim().length > 0 && innings1.length > 0
+      ? innings1[innings1.length - 1].over
+      : null;
+
+  return {
+    innings1,
+    innings2,
+    maxOver,
+    maxCumulativeRuns,
+    maxOverRuns,
+    maxRunRate,
+    sessionBreakOver,
+  };
+}
