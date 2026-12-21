@@ -897,25 +897,36 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
           <span className="text-[10px] font-bold uppercase tracking-wider text-taupe flex-shrink-0">
             Last 6:
           </span>
-          {lastSix.map((b) => {
+          {lastSix.map((b, idx) => {
+            const prev = idx > 0 ? lastSix[idx - 1] : null;
+            const isNewOver = prev !== null && (prev.over !== b.over || prev.innings !== b.innings);
             const isSelected = activeBall?.seq === b.seq;
             const isHigh = b.wicket || b.runs >= 4;
             return (
-              <button
-                key={b.seq}
-                type="button"
-                onClick={() => handleSelectBall(b.seq)}
-                title={`Over ${b.over}.${b.ball} · ${b.bowler} to ${b.batter}`}
-                className={`flex-shrink-0 min-w-[28px] h-7 px-2 rounded-full text-[11px] font-mono font-bold border transition-all ${
-                  isSelected ? 'ring-2 ring-terracotta ring-offset-2 ring-offset-sand ' : ''
-                }${
-                  isHigh
-                    ? 'bg-terracotta text-white border-terracotta'
-                    : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
-                }`}
-              >
-                {chipLabel(b)}
-              </button>
+              <React.Fragment key={b.seq}>
+                {isNewOver && (
+                  <span
+                    aria-hidden="true"
+                    className="text-taupe font-mono font-bold text-sm leading-none px-0.5 select-none flex-shrink-0"
+                  >
+                    |
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectBall(b.seq)}
+                  title={`Over ${b.over}.${b.ball} · ${b.bowler} to ${b.batter}`}
+                  className={`flex-shrink-0 min-w-[28px] h-7 px-2 rounded-full text-[11px] font-mono font-bold border transition-all ${
+                    isSelected ? 'ring-2 ring-terracotta ring-offset-2 ring-offset-sand ' : ''
+                  }${
+                    isHigh
+                      ? 'bg-terracotta text-white border-terracotta'
+                      : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
+                  }`}
+                >
+                  {chipLabel(b)}
+                </button>
+              </React.Fragment>
             );
           })}
         </div>

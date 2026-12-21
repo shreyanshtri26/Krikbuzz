@@ -65,15 +65,29 @@ export const ScoreboardCard: React.FC<ScoreboardCardProps> = ({
           {lastTwelve.length === 0 ? (
             <span className="text-xs text-taupe">Waiting for first ball…</span>
           ) : (
-            lastTwelve.map((b) => (
-              <span
-                key={b.seq}
-                title={`Over ${b.over}.${b.ball} · ${b.batter} vs ${b.bowler}`}
-                className={`inline-flex items-center justify-center min-w-[28px] h-7 px-1.5 rounded-full text-xs border font-mono tabular-nums animate-ball-in ${ballBadgeClass(b)}`}
-              >
-                {ballLabel(b)}
-              </span>
-            ))
+            lastTwelve.map((b, idx) => {
+              const prev = idx > 0 ? lastTwelve[idx - 1] : null;
+              const isNewOver = prev !== null && (prev.over !== b.over || prev.innings !== b.innings);
+              return (
+                <React.Fragment key={b.seq}>
+                  {isNewOver && (
+                    <span
+                      aria-hidden="true"
+                      data-testid="over-divider"
+                      className="text-taupe font-mono font-bold text-base leading-none px-1 select-none flex-shrink-0"
+                    >
+                      |
+                    </span>
+                  )}
+                  <span
+                    title={`Over ${b.over}.${b.ball} · ${b.batter} vs ${b.bowler}`}
+                    className={`inline-flex items-center justify-center min-w-[28px] h-7 px-1.5 rounded-full text-xs border font-mono tabular-nums animate-ball-in ${ballBadgeClass(b)}`}
+                  >
+                    {ballLabel(b)}
+                  </span>
+                </React.Fragment>
+              );
+            })
           )}
         </div>
       </div>
