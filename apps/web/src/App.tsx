@@ -1,0 +1,362 @@
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { LogOut, Play, User as UserIcon } from 'lucide-react';
+import type {
+  ChatMessage,
+  InningsSummaryData,
+  LeaderboardEntry,
+  MatchFormat,
+  MatchSummary,
+  OverResult,
+  PredictionBucket,
+  ScorecardPayload,
+  ScoreSnapshot,
+  UserPrediction,
+} from './types';
+import { useAuth } from './hooks/useAuth';
+import { useApi } from './hooks/useApi';
+import { useMatchSocket } from './hooks/useMatchSocket';
+import { LiveTicker } from './components/LiveTicker';
+import { HeroSection } from './components/HeroSection';
+import { ScoreboardCard } from './components/ScoreboardCard';
+import { ScorecardGrid } from './components/ScorecardGrid';
+import { BallFeed } from './components/BallFeed';
+import { PredictionPanel } from './components/PredictionPanel';
+import { Leaderboard } from './components/Leaderboard';
+import { ChatPanel } from './components/ChatPanel';
+import { AskMatch } from './components/AskMatch';
+import { InningsSummary } from './components/InningsSummary';
+import { AuthModal } from './components/AuthModal';
+import { WagonWheel } from './components/WagonWheel';
+
+export default function App() {
+  const { token, user, saveSession, logout, isAuthenticated } = useAuth();
+  const { request } = useApi(token);
+
+  const [matches, setMatches] = useState<MatchSummary[]>([]);
+  const [formatFilter, setFormatFilter] = useState<MatchFormat>('ALL');
+  const [activeMatchId, setActiveMatchId] = useState<string>('demo');
+
+  const [liveScore, setLiveScore] = useState<ScoreSnapshot | null>(null);
+  const [scorecard, setScorecard] = useState<ScorecardPayload | null>(null);
+  const [scorecardLoading, setScorecardLoading] = useState(true);
+  const [scorecardError, setScorecardError] = useState<string | null>(null);
+
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [userPredictions, setUserPredictions] = useState<UserPrediction[]>([]);
+  const [recentResults, setRecentResults] = useState<OverResult[]>([]);
+  const [overWindow, setOverWindow] = useState<{
+    innings: number;
+    over: number;
+    status: 'open' | 'locked' | 'completed';
+  }>({ innings: 1, over: 4, status: 'open' });
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [summaries, setSummaries] = useState<InningsSummaryData[]>([]);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [simNotice, setSimNotice] = useState<string | null>(null);
+
+  const filteredMatches = useMemo(() => {
+    if (formatFilter === 'ALL') return matches;
+    return matches.filter((m) => m.format === formatFilter);
+  }, [matches, formatFilter]);
+
+  const activeMatch = useMemo(
+    () => matches.find((m) => m.id === activeMatchId) ?? matches[0] ?? null,
+    [matches, activeMatchId],
+  );
+
+  const loadScorecard = useCallback(async (id: string) => {
+    try {
+      const data = await request<ScorecardPayload>(`/api/matches/${encodeURIComponent(id)}/scorecard`);
+      setScorecard(data);
+      setScorecardError(null);
+      setSummaries(data.summaries ?? []);
+      if (data.predictionWindow) setOverWindow(data.predictionWindow);
+      if (data.scoreboard?.current) setLiveScore(data.scoreboard.current);
+    } catch (err) {
+      setScorecardError(err instanceof Error ? err.message : 'Unable to fetch scorecard');
+    } finally {
+      setScorecardLoading(false);
+    }
+  }, [request]);
+
+  const loadMatches = useCallback(async () => {
+    try {
+      const list = await request<MatchSummary[]>('/api/matches');
+      setMatches(list);
+      if (list.length > 0 && !list.some((m) => m.id === activeMatchId)) {
+        setActiveMatchId(list[0].id);
+      }
+    } catch {
+      // keep existing UI state if offline
+    }
+  }, [request, activeMatchId]);
+
+  const loadAuxData = useCallback(async (id: string) => {
+    try {
+      const [lb, chat] = await Promise.all([
+        request<{ entries: LeaderboardEntry[] }>(`/api/matches/${encodeURIComponent(id)}/leaderboard`),
+        request<{ messages: ChatMessage[] }>(`/api/matches/${encodeURIComponent(id)}/chat`),
+      ]);
+      setLeaderboard(lb.entries ?? []);
+      setChatMessages(chat.messages ?? []);
+    } catch {
+      // ignore transient error
+    }
+  }, [request]);
+
+  const loadMyPredictions = useCallback(async (id: string) => {
+    if (!token) {
+      setUserPredictions([]);
+      return;
+    }
+    try {
+      const data = await request<{ predictions: UserPrediction[]; results: OverResult[] }>(
+        `/api/matches/${encodeURIComponent(id)}/predictions/me`,
+      );
+      setUserPredictions(data.predictions ?? []);
+      setRecentResults(data.results ?? []);
+    } catch {
+      // ignore
+    }
+  }, [request, token]);
+
+  useEffect(() => {
+    void loadMatches();
+  }, [loadMatches]);
+
+  useEffect(() => {
+    setScorecardLoading(true);
+    void loadScorecard(activeMatchId);
+    void loadAuxData(activeMatchId);
+    void loadMyPredictions(activeMatchId);
+  }, [activeMatchId, loadScorecard, loadAuxData, loadMyPredictions]);
+
+  const { balls, connection } = useMatchSocket(activeMatchId, {
+    onScore: (score) => {
+      setLiveScore(score);
+      setMatches((prev) =>
+        prev.map((m) => (m.id === activeMatchId ? { ...m, score } : m)),
+      );
+      void loadScorecard(activeMatchId);
+    },
+    onChat: (msg) => {
+      setChatMessages((prev) => (prev.some((x) => x.id === msg.id) ? prev : [...prev, msg]));
+    },
+    onLeaderboard: (entries) => {
+      setLeaderboard(entries);
+      void loadMyPredictions(activeMatchId);
+    },
+    onOverStatus: (info) => {
+      if (info.status === 'locked') {
+        setOverWindow({ innings: info.innings, over: info.over, status: 'locked' });
+      } else if (info.status === 'completed') {
+        setOverWindow({ innings: info.innings, over: info.over + 1, status: 'open' });
+      } else {
+        setOverWindow({ innings: info.innings, over: info.over, status: 'open' });
+      }
+    },
+    onSummary: (sum) => {
+      setSummaries((prev) => [...prev.filter((s) => s.innings !== sum.innings), sum]);
+    },
+  });
+
+  const handlePredict = async (innings: number, over: number, bucket: PredictionBucket) => {
+    await request(`/api/matches/${encodeURIComponent(activeMatchId)}/predictions`, {
+      method: 'POST',
+      body: JSON.stringify({ innings, over, bucket }),
+    });
+    await loadMyPredictions(activeMatchId);
+  };
+
+  const handleSendChat = async (text: string) => {
+    await request(`/api/matches/${encodeURIComponent(activeMatchId)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    });
+  };
+
+  const handleAsk = async (question: string) => {
+    return request<{ answer: string; sources: string[]; refused: boolean }>(
+      `/api/matches/${encodeURIComponent(activeMatchId)}/ask`,
+      { method: 'POST', body: JSON.stringify({ question }) },
+    );
+  };
+
+  const handleSimulateBurst = async () => {
+    setSimNotice(null);
+    try {
+      await request(`/api/matches/${encodeURIComponent(activeMatchId)}/simulate`, {
+        method: 'POST',
+      });
+      setSimNotice('Simulating 6 live balls…');
+      setTimeout(() => setSimNotice(null), 3500);
+    } catch (err) {
+      setSimNotice(err instanceof Error ? err.message : 'Admin access required.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-parchment text-charcoal flex flex-col">
+      {/* Header Navigation Bar */}
+      <header className="sticky top-0 z-40 bg-sand/95 backdrop-blur border-b border-sandstone">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-terracotta text-white font-display font-bold text-sm shadow-sm">
+              K
+            </span>
+            <span className="font-display font-bold text-lg tracking-tight text-charcoal">
+              Krikbuzz <span className="text-terracotta">Live</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {user?.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => void handleSimulateBurst()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-parchment border border-terracotta/50 text-terracotta hover:bg-terracotta hover:text-white text-xs font-bold transition-colors"
+              >
+                <Play className="w-3.5 h-3.5" />
+                Simulate Over
+              </button>
+            )}
+
+            {isAuthenticated && user ? (
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal bg-parchment border border-sandstone px-2.5 py-1.5 rounded-lg">
+                  <UserIcon className="w-3.5 h-3.5 text-terracotta" />
+                  {user.name}
+                  <span className="text-[10px] uppercase text-taupe">({user.role})</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  aria-label="Sign out"
+                  className="p-2 rounded-lg text-taupe hover:text-charcoal hover:bg-parchment border border-transparent hover:border-sandstone transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="px-3.5 py-1.5 rounded-lg bg-terracotta hover:bg-burnt-orange text-white text-xs font-bold transition-colors"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Top Live Match Ticker */}
+      <LiveTicker
+        matches={filteredMatches.length > 0 ? filteredMatches : matches}
+        activeMatchId={activeMatchId}
+        onSelectMatch={(id) => setActiveMatchId(id)}
+      />
+
+      {simNotice && (
+        <div className="bg-sand border-b border-terracotta/40 text-center py-1.5 text-xs font-semibold text-terracotta">
+          {simNotice}
+        </div>
+      )}
+
+      {/* Hero Section layered cleanly over custom Beige & Orange stadium illustration */}
+      <HeroSection
+        match={activeMatch}
+        liveScore={liveScore}
+        connection={connection}
+        formatFilter={formatFilter}
+        onFormatChange={setFormatFilter}
+        onJumpToScorecard={() =>
+          document.getElementById('scorecard')?.scrollIntoView({ behavior: 'smooth' })
+        }
+        onOpenAsk={() =>
+          document.getElementById('ask-match')?.scrollIntoView({ behavior: 'smooth' })
+        }
+      />
+
+      {/* Main Match Centre Dashboard Grid */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {activeMatch && (
+          <ScoreboardCard
+            teamA={activeMatch.teams.a}
+            teamB={activeMatch.teams.b}
+            score={liveScore ?? activeMatch.score}
+            recentBalls={balls}
+          />
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left column: Detailed Scorecard, Ball Feed, Wagon Wheel */}
+          <div className="lg:col-span-8 space-y-6">
+            <ScorecardGrid
+              batting={scorecard?.batting ?? []}
+              bowling={scorecard?.bowling ?? []}
+              wickets={scorecard?.wickets ?? []}
+              loading={scorecardLoading}
+              error={scorecardError}
+            />
+
+            <InningsSummary summaries={summaries} />
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+              <div className="md:col-span-7">
+                <BallFeed balls={balls} />
+              </div>
+              <div className="md:col-span-5">
+                <WagonWheel balls={balls} />
+              </div>
+            </div>
+          </div>
+
+          {/* Right column: Predictions, Ask the Match, Leaderboard, Chat */}
+          <div className="lg:col-span-4 space-y-6">
+            <PredictionPanel
+              matchId={activeMatchId}
+              innings={overWindow.innings}
+              overNumber={overWindow.over}
+              overStatus={overWindow.status}
+              userPredictions={userPredictions}
+              recentResults={recentResults}
+              isAuthenticated={isAuthenticated}
+              onRequestAuth={() => setAuthModalOpen(true)}
+              onSubmitPrediction={handlePredict}
+            />
+
+            <AskMatch
+              isAuthenticated={isAuthenticated}
+              onRequestAuth={() => setAuthModalOpen(true)}
+              onAsk={handleAsk}
+            />
+
+            <Leaderboard entries={leaderboard} loading={scorecardLoading} />
+
+            <ChatPanel
+              messages={chatMessages}
+              isAuthenticated={isAuthenticated}
+              onRequestAuth={() => setAuthModalOpen(true)}
+              onSendMessage={handleSendChat}
+            />
+          </div>
+        </div>
+      </main>
+
+      <footer className="bg-sand border-t border-sandstone mt-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-taupe">
+          <span>Krikbuzz Live · Event-sourced match engine & grounded AI</span>
+          <span className="font-mono">Sunlit Parchment & Terracotta Design System</span>
+        </div>
+      </footer>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={saveSession}
+      />
+    </div>
+  );
+}
