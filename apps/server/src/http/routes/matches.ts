@@ -35,6 +35,7 @@ matchesRouter.get('/matches', async (_req, res, next) => {
           venue: m.venue,
           totalOvers: m.total_overs,
           status: m.status,
+          sessionNote: m.session_note,
           score: cached ?? m.score_snapshot,
           nextSeq: m.next_seq,
         };
@@ -119,6 +120,7 @@ matchesRouter.get('/matches/:id/scorecard', async (req, res, next) => {
         venue: match.venue,
         totalOvers: match.total_overs,
         status: match.status,
+        sessionNote: match.session_note,
       },
       scoreboard,
       batting: batting.stats,

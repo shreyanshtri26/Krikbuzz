@@ -45,7 +45,11 @@ export const FixturesGrid: React.FC<FixturesGridProps> = ({
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-parchment border border-sandstone text-terracotta">
                   {m.format}
                 </span>
-                {isLive ? (
+                {m.sessionNote ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-terracotta/15 text-terracotta border border-terracotta/30">
+                    {m.sessionNote}
+                  </span>
+                ) : isLive ? (
                   <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-pitch">
                     <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
                     LIVE
