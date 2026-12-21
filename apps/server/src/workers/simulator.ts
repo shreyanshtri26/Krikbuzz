@@ -116,7 +116,7 @@ function generateDelivery(
  *   FOR UPDATE lock on matches -> INSERT balls -> UPDATE matches score/next_seq -> lock/complete overs -> COMMIT
  * Then publishes write-after-commit to Redis pub/sub, ZSET cache, and stream:balls.
  */
-export async function simulateOneBall(matchId: string) {
+export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0) {
   const result = await withTx(async (client) => {
     const matchRes = await client.query<{
       id: string;
@@ -133,6 +133,19 @@ export async function simulateOneBall(matchId: string) {
     const match = matchRes.rows[0];
     if (!match) return null;
 
+    // Atomic cross-isolate rate guard inside the FOR UPDATE lock
+    if (minIntervalMs > 0) {
+      const ageRes = await client.query<{ age_ms: number | null }>(
+        `SELECT EXTRACT(EPOCH FROM (now() - MAX(created_at))) * 1000 AS age_ms
+         FROM balls WHERE match_id = $1`,
+        [matchId],
+      );
+      const ageMs = ageRes.rows[0]?.age_ms;
+      if (ageMs !== null && ageMs !== undefined && ageMs < minIntervalMs) {
+        return null;
+      }
+    }
+
     const currentScore =
       match.score_snapshot && typeof match.score_snapshot.runs === 'number'
         ? match.score_snapshot
@@ -142,13 +155,26 @@ export async function simulateOneBall(matchId: string) {
     let innings = currentScore.innings || 1;
     let workingScore = currentScore;
 
-    // Reset to next innings or restart demo cleanly when innings completes
+    // Reset to next innings or loop demo forever when match completes
     if (workingScore.legalBalls >= maxLegalBalls || workingScore.wickets >= 10) {
       if (innings === 1) {
         innings = 2;
         workingScore = initialScoreState(2);
+      } else if (matchId === config.demoMatchId) {
+        // Always-live demo match: loop to a fresh match while keeping `seq` strictly increasing forever!
+        await client.query(`DELETE FROM balls WHERE match_id = $1`, [matchId]);
+        await client.query(`DELETE FROM commentary WHERE match_id = $1`, [matchId]);
+        await client.query(`DELETE FROM overs WHERE match_id = $1`, [matchId]);
+        await client.query(`DELETE FROM over_results WHERE match_id = $1`, [matchId]);
+        await client.query(`DELETE FROM innings_summaries WHERE match_id = $1`, [matchId]);
+        await client.query(
+          `UPDATE matches SET score_snapshot = $2, status = 'live' WHERE id = $1`,
+          [matchId, JSON.stringify(initialScoreState(1))],
+        );
+        innings = 1;
+        workingScore = initialScoreState(1);
       } else {
-        // Match complete; stop adding balls
+        // Non-demo match complete; stop adding balls
         await client.query(`UPDATE matches SET status = 'completed' WHERE id = $1`, [matchId]);
         return null;
       }
@@ -255,6 +281,18 @@ export async function simulateOneBall(matchId: string) {
   if (!result) return null;
 
   const wire = formatBallWire(result.ballRow, result.score);
+  return {
+    wire,
+    isOverComplete: result.isOverComplete,
+    isInningsEnd: result.isInningsEnd,
+    result,
+  };
+}
+
+export async function simulateOneBall(matchId: string) {
+  const res = await simulateOneBallDetailed(matchId);
+  if (!res) return null;
+  const { wire, result } = res;
 
   // Write-after-commit: cache, pub/sub, and stream
   await Promise.all([
