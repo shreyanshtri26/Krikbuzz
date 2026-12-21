@@ -80,17 +80,20 @@ export function buildDeliveryTrajectory(ball: BallTrajectoryInput): DeliveryTraj
   let shotDist = 0;
   let apexY = 0.5;
   if (ball.runs >= 6) {
-    shotDist = 42; // sails cleanly over the 36m stadium rope
-    apexY = 12.5;
+    shotDist = 42.5; // sails cleanly over the 36m stadium rope
+    apexY = 13.5;
   } else if (ball.runs === 4) {
     shotDist = 36.2; // reaches the boundary cushion
-    apexY = ball.seq % 3 === 0 ? 4.6 : 1.1;
-  } else if (ball.runs >= 2) {
-    shotDist = 24;
-    apexY = 2.4;
+    apexY = ball.seq % 3 === 0 ? 4.8 : 1.3;
+  } else if (ball.runs === 3) {
+    shotDist = 29.5; // deep outfield run-three
+    apexY = 3.1;
+  } else if (ball.runs === 2) {
+    shotDist = 22.8; // past 30-yard circle
+    apexY = 2.0;
   } else if (ball.runs === 1) {
-    shotDist = 15.5;
-    apexY = 1.25;
+    shotDist = 14.8; // crisp single inside/around the ring
+    apexY = 1.05;
   }
 
   // Coordinate frame: 0° = straight toward bowler (-Z), 90° = off-side (+X)
