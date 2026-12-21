@@ -28,29 +28,41 @@ const DEFAULT_LINEUP: MatchLineups = {
 
 export const MATCH_LINEUPS: Record<string, MatchLineups> = {
   demo: DEFAULT_LINEUP,
-  'wi-sl-t20': {
-    teamA: ['B. King', 'N. Pooran', 'S. Hope', 'R. Powell', 'S. Hetmyer', 'A. Russell', 'R. Chase', 'J. Holder', 'A. Joseph', 'G. Motie', 'O. McCoy'],
-    teamABowlers: ['A. Joseph', 'A. Russell', 'J. Holder', 'G. Motie', 'O. McCoy'],
-    teamB: ['P. Nissanka', 'K. Mendis', 'C. Asalanka', 'D. de Silva', 'D. Shanaka', 'W. Hasaranga', 'M. Theekshana', 'D. Chameera', 'M. Pathirana', 'B. Fernando', 'D. Wellalage'],
-    teamBBowlers: ['W. Hasaranga', 'M. Pathirana', 'M. Theekshana', 'D. Chameera', 'D. Shanaka'],
-    keeperA: 'Pooran',
-    keeperB: 'Mendis',
+  'ind-sa-t20': {
+    // India Women vs South Africa Women T20I series (Dec 22-30)
+    teamA: ['S. Verma', 'S. Mandhana', 'J. Rodrigues', 'H. Kaur', 'D. Sharma', 'R. Ghosh', 'P. Vastrakar', 'S. Rana', 'R. Yadav', 'R. Singh', 'S. Patil'],
+    teamABowlers: ['R. Singh', 'P. Vastrakar', 'D. Sharma', 'R. Yadav', 'S. Patil'],
+    teamB: ['L. Wolvaardt', 'T. Brits', 'M. Kapp', 'S. Luus', 'A. Bosch', 'C. Tryon', 'N. de Klerk', 'S. Jafta', 'A. Khaka', 'N. Mlaba', 'T. Sekhukhune'],
+    teamBBowlers: ['M. Kapp', 'A. Khaka', 'N. Mlaba', 'N. de Klerk', 'T. Sekhukhune'],
+    keeperA: 'Ghosh',
+    keeperB: 'Jafta',
   },
-  'nz-pak-test': {
+  'nz-aus-test': {
+    // New Zealand in Australia - 3rd Test at MCG (Dec 26)
     teamA: ['T. Latham', 'D. Conway', 'K. Williamson', 'R. Ravindra', 'D. Mitchell', 'T. Blundell', 'G. Phillips', 'M. Santner', 'T. Southee', 'M. Henry', "W. O'Rourke"],
     teamABowlers: ['T. Southee', 'M. Henry', "W. O'Rourke", 'M. Santner', 'G. Phillips'],
-    teamB: ['A. Shafique', 'S. Ayub', 'S. Masood', 'B. Azam', 'S. Shakeel', 'M. Rizwan', 'A. Salman', 'S. Afridi', 'N. Shah', 'N. Ali', 'S. Sajid'],
-    teamBBowlers: ['S. Afridi', 'N. Shah', 'N. Ali', 'S. Sajid', 'A. Salman'],
+    teamB: ['U. Khawaja', 'S. Konstas', 'M. Labuschagne', 'S. Smith', 'T. Head', 'A. Carey', 'P. Cummins', 'M. Starc', 'N. Lyon', 'S. Boland', 'J. Hazlewood'],
+    teamBBowlers: ['P. Cummins', 'M. Starc', 'J. Hazlewood', 'N. Lyon', 'S. Boland'],
     keeperA: 'Blundell',
-    keeperB: 'Rizwan',
+    keeperB: 'Carey',
   },
   'eng-sa-test': {
+    // England in South Africa - Boxing Day 2nd Test at Centurion (Dec 26)
     teamA: ['Z. Crawley', 'B. Duckett', 'O. Pope', 'J. Root', 'H. Brook', 'B. Stokes', 'J. Smith', 'C. Woakes', 'G. Atkinson', 'M. Wood', 'S. Bashir'],
     teamABowlers: ['M. Wood', 'C. Woakes', 'G. Atkinson', 'S. Bashir', 'B. Stokes'],
     teamB: ['T. Bavuma', 'A. Markram', 'T. de Zorzi', 'D. Bedingham', 'T. Stubbs', 'K. Verreynne', 'M. Jansen', 'K. Maharaj', 'K. Rabada', 'A. Nortje', 'L. Ngidi'],
     teamBBowlers: ['K. Rabada', 'M. Jansen', 'A. Nortje', 'K. Maharaj', 'L. Ngidi'],
     keeperA: 'Smith',
     keeperB: 'Verreynne',
+  },
+  'sl-nz-odi': {
+    // Sri Lanka in New Zealand - 1st ODI (Jan 16)
+    teamA: ['P. Nissanka', 'K. Mendis', 'C. Asalanka', 'K. Perera', 'D. de Silva', 'D. Shanaka', 'W. Hasaranga', 'M. Theekshana', 'D. Chameera', 'M. Pathirana', 'D. Wellalage'],
+    teamABowlers: ['W. Hasaranga', 'M. Pathirana', 'M. Theekshana', 'D. Chameera', 'D. Shanaka'],
+    teamB: ['W. Young', 'H. Nicholls', 'M. Chapman', 'G. Phillips', 'M. Bracewell', 'M. Hay', 'J. Neesham', 'I. Sodhi', 'L. Ferguson', 'B. Sears', 'J. Duffy'],
+    teamBBowlers: ['L. Ferguson', 'B. Sears', 'J. Duffy', 'I. Sodhi', 'M. Bracewell'],
+    keeperA: 'Mendis',
+    keeperB: 'Hay',
   },
   'ban-afg-odi': {
     teamA: ['T. Hasan', 'L. Das', 'N. Shanto', 'T. Hridoy', 'M. Rahim', 'M. Riyad', 'M. Miraz', 'T. Ahmed', 'M. Rahman', 'S. Islam', 'T. Sakib'],
@@ -67,14 +79,6 @@ export const MATCH_LINEUPS: Record<string, MatchLineups> = {
     teamBBowlers: ['B. Muzarabani', 'R. Ngarava', 'T. Chatara', 'S. Raza', 'W. Masakadza'],
     keeperA: 'Tucker',
     keeperB: 'Madande',
-  },
-  'sco-ned-odi': {
-    teamA: ['G. Munsey', 'R. Berrington', 'B. McMullen', 'M. Cross', 'M. Leask', 'C. Greaves', 'M. Watt', 'B. Currie', 'C. Sole', 'S. Sharif', 'B. Wheal'],
-    teamABowlers: ['B. Currie', 'C. Sole', 'S. Sharif', 'M. Watt', 'M. Leask'],
-    teamB: ["M. O'Dowd", 'V. Singh', 'C. Ackermann', 'S. Edwards', 'B. de Leede', 'T. Nidamanuru', 'L. van Beek', 'R. van der Merwe', 'P. van Meekeren', 'A. Dutt', 'V. Kingma'],
-    teamBBowlers: ['L. van Beek', 'P. van Meekeren', 'B. de Leede', 'A. Dutt', 'V. Kingma'],
-    keeperA: 'Cross',
-    keeperB: 'Edwards',
   },
 };
 

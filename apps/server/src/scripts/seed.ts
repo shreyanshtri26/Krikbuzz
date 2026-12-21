@@ -22,7 +22,15 @@ interface SeedBall {
 
 const FORCE_RESET = process.argv.includes('--force-reset') || process.env.FORCE_RESET === 'true';
 
-const LEGACY_MATCH_IDS = ['ind-eng-test', 'eng-sa-odi', 'aus-ban-odi', 'pak-afg-odi'];
+const LEGACY_MATCH_IDS = [
+  'ind-eng-test',
+  'eng-sa-odi',
+  'aus-ban-odi',
+  'pak-afg-odi',
+  'wi-sl-t20',
+  'nz-pak-test',
+  'sco-ned-odi',
+];
 
 const SHOT_ZONES = [
   'cover',
@@ -345,8 +353,7 @@ async function seed(): Promise<void> {
     await pool.query(`DELETE FROM matches WHERE id = $1`, [oldId]);
   }
 
-  // 7 ongoing matches across 14 COMPLETELY DISTINCT international teams:
-  // 2 T20, 2 TEST (1 in TEA BREAK), 3 ODI — zero shared teams, zero shared players!
+  // 7 ongoing matches (2 T20, 2 TEST w/ 1 TEA BREAK, 3 ODI) featuring Dec 22 - Jan 21 international tours
   const matches = [
     {
       id: config.demoMatchId,
@@ -362,27 +369,27 @@ async function seed(): Promise<void> {
       session_note: null,
     },
     {
-      id: 'wi-sl-t20',
-      team_a: 'West Indies',
-      team_b: 'Sri Lanka',
-      team_a_short: 'WI',
-      team_b_short: 'SL',
+      id: 'ind-sa-t20',
+      team_a: 'India W',
+      team_b: 'South Africa W',
+      team_a_short: 'IND',
+      team_b_short: 'SA',
       format: 'T20',
-      series: 'Island Challenge - 2nd T20I',
-      venue: 'Kensington Oval, Bridgetown',
+      series: 'India W in SA · 1st T20I (Dec 22, 5:30 PM IST)',
+      venue: 'Kingsmead, Durban',
       total_overs: 20,
       status: 'live',
       session_note: null,
     },
     {
-      id: 'nz-pak-test',
+      id: 'nz-aus-test',
       team_a: 'New Zealand',
-      team_b: 'Pakistan',
+      team_b: 'Australia',
       team_a_short: 'NZ',
-      team_b_short: 'PAK',
+      team_b_short: 'AUS',
       format: 'TEST',
-      series: 'Basin Reserve Test - Day 3',
-      venue: 'Basin Reserve, Wellington',
+      series: 'NZ in Australia · 3rd Test (Dec 26, 5:00 AM IST)',
+      venue: 'Melbourne Cricket Ground (MCG)',
       total_overs: 90,
       status: 'live',
       session_note: null,
@@ -394,11 +401,24 @@ async function seed(): Promise<void> {
       team_a_short: 'ENG',
       team_b_short: 'SA',
       format: 'TEST',
-      series: 'Heritage Trophy Test - Day 2',
-      venue: "Lord's Cricket Ground, London",
+      series: 'ENG in SA · 2nd Test Boxing Day (Dec 26, 1:30 PM IST)',
+      venue: 'SuperSport Park, Centurion',
       total_overs: 90,
       status: 'live',
       session_note: 'TEA BREAK',
+    },
+    {
+      id: 'sl-nz-odi',
+      team_a: 'Sri Lanka',
+      team_b: 'New Zealand',
+      team_a_short: 'SL',
+      team_b_short: 'NZ',
+      format: 'ODI',
+      series: 'Sri Lanka in New Zealand · 1st ODI (Jan 16)',
+      venue: 'Eden Park, Auckland',
+      total_overs: 50,
+      status: 'live',
+      session_note: null,
     },
     {
       id: 'ban-afg-odi',
@@ -422,19 +442,6 @@ async function seed(): Promise<void> {
       format: 'ODI',
       series: 'Emerald Cup - 1st ODI',
       venue: 'Malahide Cricket Club, Dublin',
-      total_overs: 50,
-      status: 'live',
-      session_note: null,
-    },
-    {
-      id: 'sco-ned-odi',
-      team_a: 'Scotland',
-      team_b: 'Netherlands',
-      team_a_short: 'SCO',
-      team_b_short: 'NED',
-      format: 'ODI',
-      series: 'North Sea Series - 3rd ODI',
-      venue: 'The Grange, Edinburgh',
       total_overs: 50,
       status: 'live',
       session_note: null,
@@ -502,31 +509,31 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 2) T20: West Indies vs Sri Lanka (full 20.0 ov Innings 1 + live chase strictly below target!)
-  const wiSl = getLineupsForMatch('wi-sl-t20');
-  const wiSlInn1 = buildRealisticBalls({
+  // 2) T20: India W in South Africa - 1st T20I (Dec 22, 5:30 PM IST)
+  const indSa = getLineupsForMatch('ind-sa-t20');
+  const indSaInn1 = buildRealisticBalls({
     seed: 202,
     innings: 1,
     oversCount: 20,
-    batters: wiSl.teamA,
-    bowlers: wiSl.teamBBowlers,
-    keeper: wiSl.keeperB,
+    batters: indSa.teamA,
+    bowlers: indSa.teamBBowlers,
+    keeper: indSa.keeperB,
     format: 'T20',
   });
-  const wiSlInn1Runs = wiSlInn1.reduce((acc, b) => acc + b.runsBat + b.extras, 0);
+  const indSaInn1Runs = indSaInn1.reduce((acc, b) => acc + b.runsBat + b.extras, 0);
   await seedMatchData({
-    matchId: 'wi-sl-t20',
+    matchId: 'ind-sa-t20',
     balls: [
-      ...wiSlInn1,
+      ...indSaInn1,
       ...buildRealisticBalls({
         seed: 203,
         innings: 2,
         oversCount: 11,
-        batters: wiSl.teamB,
-        bowlers: wiSl.teamABowlers,
-        keeper: wiSl.keeperA,
+        batters: indSa.teamB,
+        bowlers: indSa.teamABowlers,
+        keeper: indSa.keeperA,
         format: 'T20',
-        maxTargetRuns: wiSlInn1Runs + 1,
+        maxTargetRuns: indSaInn1Runs + 1,
       }),
     ],
     openInnings: 2,
@@ -539,24 +546,24 @@ async function seed(): Promise<void> {
       { userId: kabirId, points: 13 },
     ],
     chatLines: [
-      { userId: vikramId, text: 'Pooran set a fierce tempo — great chase by Sri Lanka!' },
-      { userId: ananyaId, text: 'Hasaranga and Nissanka keeping this T20 thrilling.' },
-      { userId: kabirId, text: 'Alzarri Joseph brings serious heat from the pavilion end.' },
+      { userId: vikramId, text: 'Mandhana and Harmanpreet set a classy total at Kingsmead!' },
+      { userId: ananyaId, text: 'Next T20Is on Dec 26, Dec 29, and Dec 30 (9:30 PM IST).' },
+      { userId: kabirId, text: 'Laura Wolvaardt pacing the South Africa W chase smoothly.' },
     ],
   });
 
-  // 3) TEST: New Zealand vs Pakistan (Innings 1 realistically ALL OUT 10 wkts, Day 3 live chase!)
-  const nzPak = getLineupsForMatch('nz-pak-test');
+  // 3) TEST: New Zealand in Australia - 3rd Test at MCG (Dec 26, 5:00 AM IST)
+  const nzAus = getLineupsForMatch('nz-aus-test');
   await seedMatchData({
-    matchId: 'nz-pak-test',
+    matchId: 'nz-aus-test',
     balls: [
       ...buildRealisticBalls({
         seed: 303,
         innings: 1,
         oversCount: 42,
-        batters: nzPak.teamA,
-        bowlers: nzPak.teamBBowlers,
-        keeper: nzPak.keeperB,
+        batters: nzAus.teamA,
+        bowlers: nzAus.teamBBowlers,
+        keeper: nzAus.keeperB,
         format: 'TEST',
         forceAllOut: true,
       }),
@@ -564,9 +571,9 @@ async function seed(): Promise<void> {
         seed: 304,
         innings: 2,
         oversCount: 14,
-        batters: nzPak.teamB,
-        bowlers: nzPak.teamABowlers,
-        keeper: nzPak.keeperA,
+        batters: nzAus.teamB,
+        bowlers: nzAus.teamABowlers,
+        keeper: nzAus.keeperA,
         format: 'TEST',
       }),
     ],
@@ -580,13 +587,13 @@ async function seed(): Promise<void> {
       { userId: vikramId, points: 10 },
     ],
     chatLines: [
-      { userId: meeraId, text: 'Proper Test cricket at Basin Reserve this morning.' },
-      { userId: rheaId, text: 'Babar Azam and Saud Shakeel absorbing Southee swing brilliantly.' },
-      { userId: ananyaId, text: 'Shaheen Afridi and Naseem Shah looked lethal in the first innings!' },
+      { userId: meeraId, text: 'Classic Boxing Day Test atmosphere at the MCG!' },
+      { userId: rheaId, text: '4th Test follows Jan 3 in Sydney (5:00 AM IST).' },
+      { userId: ananyaId, text: 'Steve Smith and Labuschagne digging in against Southee and Henry.' },
     ],
   });
 
-  // 4) TEST: England vs South Africa (TEA BREAK — realistic Test session tempo!)
+  // 4) TEST: England in South Africa - Boxing Day 2nd Test at Centurion (TEA BREAK)
   const engSa = getLineupsForMatch('eng-sa-test');
   await seedMatchData({
     matchId: 'eng-sa-test',
@@ -609,8 +616,8 @@ async function seed(): Promise<void> {
       { userId: vikramId, points: 13 },
     ],
     chatLines: [
-      { userId: ananyaId, text: "Players walking off for Tea Break at Lord's." },
-      { userId: meeraId, text: 'Root and Brook built a rock-solid second session.' },
+      { userId: ananyaId, text: 'Players walking off for Tea Break at SuperSport Park, Centurion.' },
+      { userId: meeraId, text: '3rd Test follows Jan 3, then ODIs on Jan 10, 13, and 15.' },
       { userId: vikramId, text: 'Expect Rabada to come steaming in right after tea!' },
     ],
   });
@@ -685,21 +692,35 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 7) ODI: Scotland vs Netherlands
-  const scoNed = getLineupsForMatch('sco-ned-odi');
+  // 7) ODI: Sri Lanka in New Zealand - 1st ODI (Jan 16; ODIs Jan 16, 19, 22)
+  const slNz = getLineupsForMatch('sl-nz-odi');
+  const slNzInn1 = buildRealisticBalls({
+    seed: 707,
+    innings: 1,
+    oversCount: 50,
+    batters: slNz.teamA,
+    bowlers: slNz.teamBBowlers,
+    keeper: slNz.keeperB,
+    format: 'ODI',
+  });
+  const slNzInn1Runs = slNzInn1.reduce((acc, b) => acc + b.runsBat + b.extras, 0);
   await seedMatchData({
-    matchId: 'sco-ned-odi',
-    balls: buildRealisticBalls({
-      seed: 707,
-      innings: 1,
-      oversCount: 11,
-      batters: scoNed.teamA,
-      bowlers: scoNed.teamBBowlers,
-      keeper: scoNed.keeperB,
-      format: 'ODI',
-    }),
-    openInnings: 1,
-    openOverNo: 12,
+    matchId: 'sl-nz-odi',
+    balls: [
+      ...slNzInn1,
+      ...buildRealisticBalls({
+        seed: 708,
+        innings: 2,
+        oversCount: 12,
+        batters: slNz.teamB,
+        bowlers: slNz.teamABowlers,
+        keeper: slNz.keeperA,
+        format: 'ODI',
+        maxTargetRuns: slNzInn1Runs + 1,
+      }),
+    ],
+    openInnings: 2,
+    openOverNo: 13,
     leaderboard: [
       { userId: meeraId, points: 38 },
       { userId: ananyaId, points: 29 },
@@ -708,14 +729,14 @@ async function seed(): Promise<void> {
       { userId: vikramId, points: 13 },
     ],
     chatLines: [
-      { userId: meeraId, text: 'Munsey and Berrington pacing the Edinburgh innings nicely.' },
-      { userId: ananyaId, text: 'Logan van Beek keeping things tight through the middle overs.' },
-      { userId: rheaId, text: 'Always a close contest between Scotland and Netherlands!' },
+      { userId: meeraId, text: 'Kusal Mendis and Nissanka put up a competitive Eden Park total.' },
+      { userId: ananyaId, text: '2nd and 3rd ODIs follow on Jan 19 and Jan 22.' },
+      { userId: rheaId, text: 'Will Young and Mark Chapman steering New Zealand steadily.' },
     ],
   });
 
   console.log(
-    `[seed] complete (7 unique-team live matches across 14 distinct nations${FORCE_RESET ? ', force-reset applied' : ''})`,
+    `[seed] complete (7 live matches featuring Dec 22 - Jan 21 international series${FORCE_RESET ? ', force-reset applied' : ''})`,
   );
 }
 
