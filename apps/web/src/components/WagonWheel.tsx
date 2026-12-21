@@ -241,14 +241,16 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
 
   const activeTrajectory = activeBall ? buildDeliveryTrajectory(activeBall) : null;
 
-  // Tie live EN/HI commentator duo straight into the 3D chyron!
-  const commLang: CommentaryLang = (() => {
-    try {
-      return window.localStorage.getItem('krikbuzz_comm_lang') === 'hi' ? 'hi' : 'en';
-    } catch {
-      return 'en';
-    }
-  })();
+  // Always start on English; sync live whenever user toggles English <-> हिंदी in BallFeed
+  const [commLang, setCommLang] = useState<CommentaryLang>('en');
+  useEffect(() => {
+    const onLang = (ev: Event) => {
+      const next = (ev as CustomEvent<CommentaryLang>).detail;
+      setCommLang(next === 'hi' ? 'hi' : 'en');
+    };
+    window.addEventListener('krikbuzz-lang-change', onLang);
+    return () => window.removeEventListener('krikbuzz-lang-change', onLang);
+  }, []);
 
   const activeCall = activeBall ? getStyledCommentary(activeBall, commLang, 'mix', 'mix') : null;
 
