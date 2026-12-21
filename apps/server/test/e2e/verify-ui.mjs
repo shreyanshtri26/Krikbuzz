@@ -222,14 +222,27 @@ async function run() {
   assert(testChartText?.includes('TEA BREAK'), 'Expected TEA BREAK band on TEST match chart');
   console.log(`  [AUTH] v2 verified: 14 unique nations, zero player leaks, Partnership RR strip, Fan Zone unlocked, ${flagCount} TeamFlags, T20 Worm, TEST Combo+TEA BREAK`);
 
-  // Verify Ball-by-Ball English / Hindi commentary toggle
+  // Verify Ball-by-Ball English / Hindi commentary toggle + Shastri/Bhogle/Razdan/Sidhu voice styles
+  await page.locator('[data-testid="comm-voice-shastri"]').click();
+  await page.waitForTimeout(150);
+  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Shastri'), 'Expected Shastri style badge');
+  await page.locator('[data-testid="comm-voice-bhogle"]').click();
+  await page.waitForTimeout(150);
+  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Bhogle'), 'Expected Bhogle style badge');
+
   await page.locator('[data-testid="comm-lang-hi"]').click();
   await page.waitForTimeout(200);
   const hiText = await page.locator('[data-testid="ball-feed"]').textContent();
   assert(hiText?.includes('बॉल-दर-बॉल कमेंट्री'), 'Expected Hindi commentary heading after clicking हिंदी');
+  await page.locator('[data-testid="comm-voice-razdan"]').click();
+  await page.waitForTimeout(150);
+  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Razdan'), 'Expected Razdan style badge');
+  await page.locator('[data-testid="comm-voice-sidhu"]').click();
+  await page.waitForTimeout(150);
+  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Sidhu'), 'Expected Sidhu style badge');
   await page.locator('[data-testid="comm-lang-en"]').click();
   await page.waitForTimeout(150);
-  console.log('  [AUTH] Ball-by-Ball EN / हिंदी commentary toggle verified');
+  console.log('  [AUTH] Ball-by-Ball EN (Shastri/Bhogle) & हिंदी (Razdan/Sidhu) commentary verified');
 
   // Return to ALL tab & verify Wagon Wheel defaults to 3D Replay with 6/4/3/2/1 filters, true full-screen modal & 2D zoom
   await page.getByRole('tab', { name: 'ALL', exact: true }).click();
