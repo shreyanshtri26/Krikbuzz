@@ -258,6 +258,21 @@ async function run() {
   );
 
   // Open true full-screen modal and check dimensions
+  await page.locator('[data-testid="wagon-lens-players"]').click();
+  await page.waitForTimeout(200);
+  assert((await page.locator('#wagon-wheel').textContent())?.includes('Batter'), 'Expected Batter filter on Players lens');
+  await page.locator('[data-testid="wagon-lens-pitch"]').click();
+  await page.waitForTimeout(200);
+  assert((await page.locator('#wagon-wheel').textContent())?.includes('Yorker'), 'Expected length filters on Pitch Map lens');
+  await page.locator('[data-testid="wagon-lens-compare"]').click();
+  await page.waitForTimeout(200);
+  assert((await page.locator('#wagon-wheel').textContent())?.includes('vs'), 'Expected Compare selector');
+  await page.locator('[data-testid="wagon-lens-live"]').click();
+  await page.waitForTimeout(200);
+  assert((await page.locator('[data-testid="wagon-play-innings"]').count()) === 1, 'Missing Play Innings scrubber button');
+  assert((await page.locator('[data-testid="wagon-slowmo"]').count()) === 1, 'Missing 0.5x slow-mo toggle');
+  assert((await page.locator('[data-testid="wagon-share"]').count()) === 1, 'Missing Share PNG button');
+
   await page.locator('button[aria-label="Expand wagon wheel"]').click();
   await page.waitForSelector('[aria-label="Expanded Wagon Wheel"]', { timeout: 5000 });
   const modalBox = await page.locator('[aria-label="Expanded Wagon Wheel"]').boundingBox();
