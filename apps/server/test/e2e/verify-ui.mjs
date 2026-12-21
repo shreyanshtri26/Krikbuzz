@@ -122,6 +122,9 @@ async function run() {
   await verifyAllMatches(page, 'GUEST');
 
   // Guest clicking Ask sample question should open Sign-in dialog
+  assert((await page.locator('[data-testid="fan-zone-locked-overlay"]').count()) === 1, 'Expected Fan Zone Send overlay locked for guests');
+  console.log('  [GUEST] Fan Zone composer & Send button blurred/locked cleanly');
+
   await page.locator('#ask-match button', { hasText: 'Who is the top scorer?' }).click();
   await page.waitForSelector('[role="dialog"]', { timeout: 5000 });
   console.log('  [GUEST] Ask sample click opened Sign in modal cleanly');
@@ -178,13 +181,31 @@ async function run() {
 
   // Verify v2 features: BroadcastBanner, SectionNavTabs, TeamFlag SVGs, Fan Zone, MatchCharts (Worm + Test Combo), and 2D/3D Wagon Wheel toggle
   assert((await page.locator('[data-testid="broadcast-banner"]').count()) === 1, 'Missing BroadcastBanner');
+  assert((await page.locator('[data-testid="partnership-strip"]').count()) === 1, 'Missing Cricbuzz-style Partnership & RR strip');
+  assert((await page.locator('[data-testid="fan-zone-locked-overlay"]').count()) === 0, 'Fan Zone should be unlocked after sign-in');
   assert((await page.locator('[data-testid="section-nav-tabs"]').count()) === 1, 'Missing SectionNavTabs');
   const flagCount = await page.locator('svg[data-team-flag]').count();
   assert(flagCount >= 14, `Expected >=14 inline TeamFlag SVGs across ticker/cards, got ${flagCount}`);
   const fanZoneHeading = await page.locator('#fan-zone h2').textContent();
   assert(fanZoneHeading?.includes('Fan Zone'), `Expected Fan Zone heading, got ${fanZoneHeading}`);
 
-  // Verify limited-overs Worm graph and Test Combo bar+line graph
+  // Verify 14 unique teams across the 7 ticker matches
+  const uniqueFlags = await page.evaluate(() => {
+    const els = [...document.querySelectorAll('[data-testid="ticker-matches"] svg[data-team-flag]')];
+    return els.map((e) => e.getAttribute('data-team-flag'));
+  });
+  const dupTeams = uniqueFlags.filter((t, i) => uniqueFlags.indexOf(t) !== i);
+  assert(uniqueFlags.length === 14 && dupTeams.length === 0, `Expected 14 distinct teams in ticker, got ${uniqueFlags.join(', ')}`);
+
+  // Verify limited-overs Worm graph, Test Combo bar+line graph, and zero cross-nation player pollution
+  await page.getByRole('tab', { name: 'TEST', exact: true }).click();
+  await page.waitForTimeout(200);
+  await page.locator('[data-testid="ticker-matches"] button').filter({ hasText: 'PAK' }).first().click();
+  await page.waitForSelector('#scorecard table tbody tr', { timeout: 10000 });
+  await page.waitForTimeout(450);
+  const nzPakText = await page.locator('#scorecard').textContent();
+  assert(!nzPakText?.includes('S. Gill') && !nzPakText?.includes('P. Cummins'), 'Cross-nation player leak detected in NZ vs PAK!');
+
   await page.getByRole('tab', { name: 'T20', exact: true }).click();
   await page.waitForTimeout(200);
   await page.locator('[data-testid="ticker-matches"] button').first().click();
@@ -199,7 +220,7 @@ async function run() {
   const testChartText = await page.locator('[data-testid="match-charts"]').textContent();
   assert(testChartText?.includes('Test Session Tempo'), 'Expected Test Session Tempo combo chart on TEST match');
   assert(testChartText?.includes('TEA BREAK'), 'Expected TEA BREAK band on TEST match chart');
-  console.log(`  [AUTH] v2 verified: BroadcastBanner, SectionNavTabs, ${flagCount} TeamFlags, Fan Zone, T20 Worm, TEST Combo+TEA BREAK`);
+  console.log(`  [AUTH] v2 verified: 14 unique nations, zero player leaks, Partnership RR strip, Fan Zone unlocked, ${flagCount} TeamFlags, T20 Worm, TEST Combo+TEA BREAK`);
 
   // Return to ALL tab & verify Wagon Wheel 2D/3D toggle + zoom & pop-up modal
   await page.getByRole('tab', { name: 'ALL', exact: true }).click();

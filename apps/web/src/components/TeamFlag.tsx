@@ -133,6 +133,43 @@ function renderFlagArtwork(code: string): React.ReactNode {
           <rect x="11.3" y="6.5" width="1.4" height="3" rx="0.3" fill="#FFFFFF" />
         </>
       );
+    case 'IRE':
+      return (
+        <>
+          <rect width="8" height="16" x="0" fill="#169B62" />
+          <rect width="8" height="16" x="8" fill="#FFFFFF" />
+          <rect width="8" height="16" x="16" fill="#FF883E" />
+        </>
+      );
+    case 'ZIM':
+      return (
+        <>
+          <rect width="24" height="2.3" y="0" fill="#319208" />
+          <rect width="24" height="2.3" y="2.3" fill="#FFD200" />
+          <rect width="24" height="2.3" y="4.6" fill="#DE2010" />
+          <rect width="24" height="2.2" y="6.9" fill="#000000" />
+          <rect width="24" height="2.3" y="9.1" fill="#DE2010" />
+          <rect width="24" height="2.3" y="11.4" fill="#FFD200" />
+          <rect width="24" height="2.3" y="13.7" fill="#319208" />
+          <polygon points="0,0 10.5,8 0,16" fill="#FFFFFF" stroke="#000000" strokeWidth="1" />
+          <circle cx="3.8" cy="8" r="1.8" fill="#DE2010" />
+        </>
+      );
+    case 'SCO':
+      return (
+        <>
+          <rect width="24" height="16" fill="#005EB8" />
+          <path d="M0 0 L24 16 M24 0 L0 16" stroke="#FFFFFF" strokeWidth="3.4" />
+        </>
+      );
+    case 'NED':
+      return (
+        <>
+          <rect width="24" height="5.34" y="0" fill="#AE1C28" />
+          <rect width="24" height="5.34" y="5.33" fill="#FFFFFF" />
+          <rect width="24" height="5.34" y="10.66" fill="#21468B" />
+        </>
+      );
     default:
       return (
         <>

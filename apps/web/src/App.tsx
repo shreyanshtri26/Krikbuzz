@@ -488,6 +488,7 @@ export default function App() {
               batting={scorecard?.batting ?? []}
               bowling={scorecard?.bowling ?? []}
               wickets={scorecard?.wickets ?? []}
+              balls={balls}
               loading={scorecardLoading}
               error={scorecardError}
             />

@@ -10,10 +10,54 @@ interface MatchChartsProps {
 }
 
 const CHART_W = 640;
-const CHART_H = 260;
-const PAD = { top: 22, right: 44, bottom: 32, left: 42 };
+const CHART_H = 268;
+const PAD = { top: 26, right: 44, bottom: 34, left: 42 };
 const INNER_W = CHART_W - PAD.left - PAD.right;
 const INNER_H = CHART_H - PAD.top - PAD.bottom;
+
+/**
+ * Renders a crisp cricket-ball wicket marker (Terracotta sphere, curved seam, and tiny 'W')
+ * scaled up smoothly when its over is hovered.
+ */
+const WicketBallMarker: React.FC<{
+  cx: number;
+  cy: number;
+  count: number;
+  hovered: boolean;
+  strokeColor?: string;
+}> = ({ cx, cy, count, hovered, strokeColor = '#F7F3EB' }) => {
+  const r = hovered ? 8.2 : 6.4;
+  return (
+    <g
+      className="transition-transform duration-150 cursor-pointer"
+      style={{
+        transform: hovered ? `scale(1.12)` : 'scale(1)',
+        transformOrigin: `${cx}px ${cy}px`,
+      }}
+    >
+      <circle cx={cx} cy={cy} r={r} fill="#E05A2B" stroke={strokeColor} strokeWidth="1.6" />
+      <path
+        d={`M ${(cx - r * 0.62).toFixed(1)} ${(cy - r * 0.45).toFixed(1)} Q ${cx.toFixed(1)} ${(cy - r * 0.1).toFixed(1)} ${(cx + r * 0.62).toFixed(1)} ${(cy - r * 0.45).toFixed(1)}`}
+        fill="none"
+        stroke="#F7F3EB"
+        strokeWidth="0.7"
+        strokeOpacity="0.65"
+        strokeDasharray="1.5 1"
+      />
+      <text
+        x={cx}
+        y={cy + 2.8}
+        textAnchor="middle"
+        fontSize={hovered ? '7.2' : '6.2'}
+        fontWeight="900"
+        fill="#FFFFFF"
+        fontFamily="ui-sans-serif, system-ui, sans-serif"
+      >
+        {count > 1 ? `${count}W` : 'W'}
+      </text>
+    </g>
+  );
+};
 
 export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
   const isTest = match?.format === 'TEST';
@@ -44,20 +88,24 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
   const yForRunRate = (rr: number) =>
     PAD.top + INNER_H - (rr / Math.max(1, data.maxRunRate * 1.15)) * INNER_H;
 
-  const buildPolyline = (pts: OverBucketPoint[], yFn: (p: OverBucketPoint) => number, xFn: (over: number) => number) =>
-    pts.map((p) => `${xFn(p.over).toFixed(1)},${yFn(p).toFixed(1)}`).join(' ');
+  const buildPolyline = (
+    pts: OverBucketPoint[],
+    yFn: (p: OverBucketPoint) => number,
+    xFn: (over: number) => number,
+  ) => pts.map((p) => `${xFn(p.over).toFixed(1)},${yFn(p).toFixed(1)}`).join(' ');
 
   const teamAShort = match?.teams.aShort ?? 'INN 1';
   const teamBShort = match?.teams.bShort ?? 'INN 2';
 
   const hoveredInn1 = hoveredOver !== null ? data.innings1.find((p) => p.over === hoveredOver) : undefined;
   const hoveredInn2 = hoveredOver !== null ? data.innings2.find((p) => p.over === hoveredOver) : undefined;
-
-  const renderEmpty = (
-    <div className="h-[210px] flex items-center justify-center text-xs text-taupe bg-parchment rounded-lg border border-sandstone/70">
-      Waiting for over data to plot match momentum…
-    </div>
-  );
+  const hoveredX =
+    hoveredOver !== null
+      ? isTest || limitedMode === 'manhattan'
+        ? xBarCenter(hoveredOver)
+        : xForOver(hoveredOver)
+      : 0;
+  const tooltipLeftPct = Math.min(72, Math.max(8, (hoveredX / CHART_W) * 100));
 
   const gridTicks = [0, 0.25, 0.5, 0.75, 1];
   const overLabelStep = data.maxOver > 24 ? 5 : data.maxOver > 12 ? 2 : 1;
@@ -97,12 +145,12 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          {/* Legend with flags */}
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-charcoal">
+          {/* Legend with flags + wicket ball icon */}
+          <div className="flex items-center gap-3 text-[11px] font-semibold text-charcoal flex-wrap">
             <span className="inline-flex items-center gap-1.5">
               <TeamFlag code={teamAShort} size="xs" />
               <span
-                className="w-2.5 h-0.5 rounded-full inline-block"
+                className="w-2.5 rounded-full inline-block"
                 style={{ backgroundColor: isTest ? '#D6CBB9' : '#1C1E21', height: isTest ? 8 : 3 }}
               />
               {teamAShort}
@@ -120,6 +168,12 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                 Run Rate
               </span>
             )}
+            <span className="inline-flex items-center gap-1 text-terracotta">
+              <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-terracotta text-white text-[8px] font-black">
+                W
+              </span>
+              Wicket
+            </span>
           </div>
 
           {!isTest && (
@@ -153,9 +207,55 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
 
       <div className="p-4 sm:p-5 bg-parchment">
         {data.innings1.length === 0 && data.innings2.length === 0 ? (
-          renderEmpty
+          <div className="h-[210px] flex items-center justify-center text-xs text-taupe bg-parchment rounded-lg border border-sandstone/70">
+            Waiting for over data to plot match momentum…
+          </div>
         ) : (
           <div className="relative">
+            {/* Floating Hover Tooltip showing exact runs, RR, and fallen wicket balls */}
+            {hoveredOver !== null && (hoveredInn1 || hoveredInn2) && (
+              <div
+                data-testid="chart-hover-tooltip"
+                style={{ left: `${tooltipLeftPct}%` }}
+                className="pointer-events-none absolute top-1 z-20 -translate-x-1/2 min-w-[180px] max-w-[260px] rounded-lg bg-sand/95 backdrop-blur border border-sandstone shadow-elevated px-3 py-2 text-[11px] space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-sandstone/70 pb-1">
+                  <span className="font-mono font-bold text-charcoal">Over {hoveredOver}</span>
+                  {(hoveredInn1?.wickets || 0) + (hoveredInn2?.wickets || 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-terracotta text-white text-[9px] font-bold uppercase">
+                      Wicket
+                    </span>
+                  )}
+                </div>
+
+                {hoveredInn1 && (
+                  <div className="space-y-0.5">
+                    <div className="font-mono text-charcoal">
+                      <strong>{teamAShort}:</strong> {hoveredInn1.runs}r · cum {hoveredInn1.cumulativeRuns}/{hoveredInn1.cumulativeWickets} (RR {hoveredInn1.runRate.toFixed(2)})
+                    </div>
+                    {hoveredInn1.wicketDetails.map((w, idx) => (
+                      <div key={`tt1-${idx}`} className="text-[10px] text-terracotta font-semibold leading-tight">
+                        ● W {w.over}.{w.ball}: {w.batter} ({w.dismissal})
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {hoveredInn2 && (
+                  <div className="space-y-0.5 pt-0.5 border-t border-sandstone/50">
+                    <div className="font-mono text-terracotta">
+                      <strong>{teamBShort}:</strong> {hoveredInn2.runs}r · cum {hoveredInn2.cumulativeRuns}/{hoveredInn2.cumulativeWickets} (RR {hoveredInn2.runRate.toFixed(2)})
+                    </div>
+                    {hoveredInn2.wicketDetails.map((w, idx) => (
+                      <div key={`tt2-${idx}`} className="text-[10px] text-charcoal font-semibold leading-tight">
+                        ● W {w.over}.{w.ball}: {w.batter} ({w.dismissal})
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <svg
               viewBox={`0 0 ${CHART_W} ${CHART_H}`}
               className="w-full h-auto overflow-visible"
@@ -225,7 +325,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                 <text
                   key={ov}
                   x={isTest || limitedMode === 'manhattan' ? xBarCenter(ov) : xForOver(ov)}
-                  y={CHART_H - 10}
+                  y={CHART_H - 12}
                   textAnchor="middle"
                   fontSize="10"
                   fill="#6B635B"
@@ -235,7 +335,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                 </text>
               ))}
 
-              {/* TEST COMBO: Bars (per-over runs) + Run Rate line + TEA BREAK band */}
+              {/* TEST COMBO: Bars (per-over runs) + Run Rate line + Cricket Ball Wicket Markers + TEA BREAK band */}
               {isTest ? (
                 <>
                   {data.sessionBreakOver !== null && (
@@ -243,7 +343,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                       <rect
                         x={xBarCenter(data.sessionBreakOver) + slotW * 0.25}
                         y={PAD.top}
-                        width={Math.max(18, slotW * 0.65)}
+                        width={Math.max(20, slotW * 0.65)}
                         height={INNER_H}
                         fill="#E05A2B"
                         opacity="0.12"
@@ -266,6 +366,7 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                     const cx = xBarCenter(p.over);
                     const y = yForOverRuns(p.runs);
                     const h = PAD.top + INNER_H - y;
+                    const isHov = hoveredOver === p.over;
                     return (
                       <g key={`test-bar-${p.over}`}>
                         <rect
@@ -275,20 +376,17 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                           height={Math.max(2, h)}
                           rx="2"
                           fill={p.wickets > 0 ? '#E05A2B' : '#D6CBB9'}
-                          opacity={hoveredOver === p.over ? 1 : 0.9}
+                          opacity={hoveredOver === null || isHov ? 0.95 : 0.55}
                           className="transition-opacity"
                         />
                         {p.wickets > 0 && (
-                          <circle cx={cx} cy={Math.max(PAD.top + 4, y - 5)} r="3.5" fill="#E05A2B" />
+                          <WicketBallMarker
+                            cx={cx}
+                            cy={Math.max(PAD.top + 8, y - 10)}
+                            count={p.wickets}
+                            hovered={isHov}
+                          />
                         )}
-                        <rect
-                          x={cx - slotW / 2}
-                          y={PAD.top}
-                          width={slotW}
-                          height={INNER_H}
-                          fill="transparent"
-                          onMouseEnter={() => setHoveredOver(p.over)}
-                        />
                       </g>
                     );
                   })}
@@ -309,17 +407,29 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                       key={`rr-${p.over}`}
                       cx={xBarCenter(p.over)}
                       cy={yForRunRate(p.runRate)}
-                      r={hoveredOver === p.over ? 4.2 : 2.6}
+                      r={hoveredOver === p.over ? 4.4 : 2.7}
                       fill="#2E6F40"
                       stroke="#F7F3EB"
                       strokeWidth="1.2"
                     />
                   ))}
+
+                  {/* Hover columns */}
+                  {data.innings1.map((p) => (
+                    <rect
+                      key={`test-hit-${p.over}`}
+                      x={xBarCenter(p.over) - slotW / 2}
+                      y={PAD.top}
+                      width={slotW}
+                      height={INNER_H}
+                      fill="transparent"
+                      onMouseEnter={() => setHoveredOver(p.over)}
+                    />
+                  ))}
                 </>
               ) : limitedMode === 'worm' ? (
-                /* LIMITED OVERS (T20 / ODI): Dual-innings Worm line graph */
+                /* LIMITED OVERS (T20 / ODI): Dual-innings Worm line graph with cricket ball wicket markers */
                 <>
-                  {/* Hover guide line */}
                   {hoveredOver !== null && (
                     <line
                       x1={xForOver(hoveredOver)}
@@ -332,7 +442,6 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                     />
                   )}
 
-                  {/* Innings 1 cumulative curve */}
                   {data.innings1.length > 1 && (
                     <polyline
                       fill="none"
@@ -343,20 +452,28 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                       points={buildPolyline(data.innings1, (p) => yForCumRuns(p.cumulativeRuns), xForOver)}
                     />
                   )}
-                  {data.innings1.map((p) => (
-                    <g key={`w1-${p.over}`}>
-                      <circle
+                  {data.innings1.map((p) =>
+                    p.wickets > 0 ? (
+                      <WicketBallMarker
+                        key={`w1-ball-${p.over}`}
                         cx={xForOver(p.over)}
                         cy={yForCumRuns(p.cumulativeRuns)}
-                        r={p.wickets > 0 ? 4.8 : hoveredOver === p.over ? 4.2 : 2.4}
-                        fill={p.wickets > 0 ? '#E05A2B' : '#1C1E21'}
-                        stroke="#F7F3EB"
-                        strokeWidth={p.wickets > 0 ? 1.8 : 1}
+                        count={p.wickets}
+                        hovered={hoveredOver === p.over}
                       />
-                    </g>
-                  ))}
+                    ) : (
+                      <circle
+                        key={`w1-dot-${p.over}`}
+                        cx={xForOver(p.over)}
+                        cy={yForCumRuns(p.cumulativeRuns)}
+                        r={hoveredOver === p.over ? 4.4 : 2.3}
+                        fill="#1C1E21"
+                        stroke="#F7F3EB"
+                        strokeWidth="1"
+                      />
+                    ),
+                  )}
 
-                  {/* Innings 2 cumulative curve */}
                   {data.innings2.length > 1 && (
                     <polyline
                       fill="none"
@@ -367,19 +484,29 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                       points={buildPolyline(data.innings2, (p) => yForCumRuns(p.cumulativeRuns), xForOver)}
                     />
                   )}
-                  {data.innings2.map((p) => (
-                    <circle
-                      key={`w2-${p.over}`}
-                      cx={xForOver(p.over)}
-                      cy={yForCumRuns(p.cumulativeRuns)}
-                      r={p.wickets > 0 ? 5 : hoveredOver === p.over ? 4.2 : 2.6}
-                      fill="#E05A2B"
-                      stroke={p.wickets > 0 ? '#1C1E21' : '#F7F3EB'}
-                      strokeWidth={p.wickets > 0 ? 1.6 : 1}
-                    />
-                  ))}
+                  {data.innings2.map((p) =>
+                    p.wickets > 0 ? (
+                      <WicketBallMarker
+                        key={`w2-ball-${p.over}`}
+                        cx={xForOver(p.over)}
+                        cy={yForCumRuns(p.cumulativeRuns)}
+                        count={p.wickets}
+                        hovered={hoveredOver === p.over}
+                        strokeColor="#1C1E21"
+                      />
+                    ) : (
+                      <circle
+                        key={`w2-dot-${p.over}`}
+                        cx={xForOver(p.over)}
+                        cy={yForCumRuns(p.cumulativeRuns)}
+                        r={hoveredOver === p.over ? 4.4 : 2.5}
+                        fill="#E05A2B"
+                        stroke="#F7F3EB"
+                        strokeWidth="1"
+                      />
+                    ),
+                  )}
 
-                  {/* Invisible hover columns */}
                   {Array.from({ length: data.maxOver }, (_, i) => i + 1).map((ov) => (
                     <rect
                       key={`hit-${ov}`}
@@ -393,35 +520,59 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                   ))}
                 </>
               ) : (
-                /* LIMITED OVERS: Dual-innings Manhattan per-over bars */
+                /* LIMITED OVERS: Dual-innings Manhattan bars with cricket ball wicket markers */
                 <>
                   {Array.from({ length: data.maxOver }, (_, i) => i + 1).map((ov) => {
                     const p1 = data.innings1.find((p) => p.over === ov);
                     const p2 = data.innings2.find((p) => p.over === ov);
                     const cx = xBarCenter(ov);
+                    const isHov = hoveredOver === ov;
                     return (
                       <g key={`man-${ov}`}>
                         {p1 && (
-                          <rect
-                            x={p2 ? cx - dualBarW - 1 : cx - dualBarW / 2}
-                            y={yForOverRuns(p1.runs)}
-                            width={dualBarW}
-                            height={Math.max(2, PAD.top + INNER_H - yForOverRuns(p1.runs))}
-                            rx="2"
-                            fill="#1C1E21"
-                            opacity={hoveredOver === ov ? 1 : 0.85}
-                          />
+                          <>
+                            <rect
+                              x={p2 ? cx - dualBarW - 1 : cx - dualBarW / 2}
+                              y={yForOverRuns(p1.runs)}
+                              width={dualBarW}
+                              height={Math.max(2, PAD.top + INNER_H - yForOverRuns(p1.runs))}
+                              rx="2"
+                              fill="#1C1E21"
+                              opacity={hoveredOver === null || isHov ? 0.92 : 0.45}
+                              className="transition-opacity"
+                            />
+                            {p1.wickets > 0 && (
+                              <WicketBallMarker
+                                cx={p2 ? cx - dualBarW / 2 - 1 : cx}
+                                cy={Math.max(PAD.top + 8, yForOverRuns(p1.runs) - 9)}
+                                count={p1.wickets}
+                                hovered={isHov}
+                              />
+                            )}
+                          </>
                         )}
                         {p2 && (
-                          <rect
-                            x={p1 ? cx + 1 : cx - dualBarW / 2}
-                            y={yForOverRuns(p2.runs)}
-                            width={dualBarW}
-                            height={Math.max(2, PAD.top + INNER_H - yForOverRuns(p2.runs))}
-                            rx="2"
-                            fill="#E05A2B"
-                            opacity={hoveredOver === ov ? 1 : 0.92}
-                          />
+                          <>
+                            <rect
+                              x={p1 ? cx + 1 : cx - dualBarW / 2}
+                              y={yForOverRuns(p2.runs)}
+                              width={dualBarW}
+                              height={Math.max(2, PAD.top + INNER_H - yForOverRuns(p2.runs))}
+                              rx="2"
+                              fill="#E05A2B"
+                              opacity={hoveredOver === null || isHov ? 0.95 : 0.45}
+                              className="transition-opacity"
+                            />
+                            {p2.wickets > 0 && (
+                              <WicketBallMarker
+                                cx={p1 ? cx + dualBarW / 2 + 1 : cx}
+                                cy={Math.max(PAD.top + 8, yForOverRuns(p2.runs) - 9)}
+                                count={p2.wickets}
+                                hovered={isHov}
+                                strokeColor="#1C1E21"
+                              />
+                            )}
+                          </>
                         )}
                         <rect
                           x={cx - slotW / 2}
@@ -437,10 +588,9 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
                 </>
               )}
 
-              {/* Axis captions */}
               <text
                 x={PAD.left + INNER_W / 2}
-                y={CHART_H - 0}
+                y={CHART_H - 1}
                 textAnchor="middle"
                 fontSize="9.5"
                 fill="#6B635B"
@@ -450,38 +600,17 @@ export const MatchCharts: React.FC<MatchChartsProps> = ({ match, balls }) => {
               </text>
             </svg>
 
-            {/* Footer / hover readout bar */}
             <div className="mt-2 pt-2 border-t border-sandstone/70 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-taupe min-h-[22px]">
-              {hoveredOver !== null ? (
-                <>
-                  <span className="font-bold text-charcoal">Over {hoveredOver}</span>
-                  <div className="flex flex-wrap items-center gap-3">
-                    {hoveredInn1 && (
-                      <span className="text-charcoal">
-                        {teamAShort}: <strong>{hoveredInn1.runs}r</strong> (cum {hoveredInn1.cumulativeRuns}/{hoveredInn1.cumulativeWickets}, RR {hoveredInn1.runRate.toFixed(2)})
-                      </span>
-                    )}
-                    {hoveredInn2 && (
-                      <span className="text-terracotta font-semibold">
-                        {teamBShort}: <strong>{hoveredInn2.runs}r</strong> (cum {hoveredInn2.cumulativeRuns}/{hoveredInn2.cumulativeWickets}, RR {hoveredInn2.runRate.toFixed(2)})
-                      </span>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span>
-                    {isTest
-                      ? 'Bars: runs/over (orange = wicket over) · Line: cumulative run rate'
-                      : 'Hover any over to compare scoring tempo · Orange ring marks wicket over'}
-                  </span>
-                  <span>
-                    {data.innings2.length > 0
-                      ? `${data.innings1.length} + ${data.innings2.length} overs tracked`
-                      : `${data.innings1.length} overs tracked`}
-                  </span>
-                </>
-              )}
+              <span>
+                {isTest
+                  ? 'Bars: runs/over · Line: cumulative run rate · Hover any W ball for dismissal details'
+                  : 'Hover any over or W ball marker to inspect fallen wickets & run rate'}
+              </span>
+              <span>
+                {data.innings2.length > 0
+                  ? `${data.innings1.length} + ${data.innings2.length} overs tracked`
+                  : `${data.innings1.length} overs tracked`}
+              </span>
             </div>
           </div>
         )}
