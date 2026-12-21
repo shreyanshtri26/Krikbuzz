@@ -425,8 +425,8 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
                 style={
                   active && pill.swatch
                     ? {
-                        backgroundColor: pill.id === 1 ? '#1C1E21' : pill.swatch,
-                        borderColor: pill.id === 1 ? '#1C1E21' : pill.swatch,
+                        backgroundColor: pill.id === 4 ? '#1C1E21' : pill.swatch,
+                        borderColor: pill.id === 4 ? '#1C1E21' : pill.swatch,
                         color: '#FFFFFF',
                       }
                     : undefined
@@ -738,25 +738,36 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
             const x2 = 130 + Math.cos(rad) * radius;
             const y2 = 130 + Math.sin(rad) * radius;
             const isBoundary = b.runs >= 4;
-            const strokeColor = b.runs === 1 ? '#6B635B' : colorForRunOutcome(b.runs, b.wicket);
+            const strokeColor = colorForRunOutcome(b.runs, b.wicket);
             return (
               <g key={b.seq}>
+                {b.runs === 4 && (
+                  <line
+                    x1="130"
+                    y1="130"
+                    x2={x2}
+                    y2={y2}
+                    stroke="#1C1E21"
+                    strokeOpacity="0.45"
+                    strokeWidth={3.6}
+                  />
+                )}
                 <line
                   x1="130"
                   y1="130"
                   x2={x2}
                   y2={y2}
                   stroke={strokeColor}
-                  strokeWidth={b.runs >= 6 ? 2.8 : b.runs === 4 ? 2.2 : b.runs === 3 ? 1.8 : 1.4}
-                  strokeOpacity={isBoundary ? 0.94 : 0.78}
+                  strokeWidth={b.runs >= 6 ? 2.8 : b.runs === 4 ? 2.2 : b.runs === 3 ? 1.8 : 1.5}
+                  strokeOpacity={isBoundary ? 0.96 : 0.85}
                 />
                 <circle
                   cx={x2}
                   cy={y2}
                   r={b.runs >= 6 ? 4.4 : b.runs === 4 ? 3.5 : 2.3}
                   fill={strokeColor}
-                  stroke="#F7F3EB"
-                  strokeWidth="0.9"
+                  stroke={b.runs === 4 ? '#1C1E21' : '#F7F3EB'}
+                  strokeWidth="1"
                 />
               </g>
             );
@@ -1019,8 +1030,8 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[6] }} />
                 6s: {counts[6]}
               </span>
-              <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[4] }}>
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[4] }} />
+              <span className="inline-flex items-center gap-1 font-bold text-charcoal">
+                <span className="w-2.5 h-2.5 rounded-full border border-charcoal/50" style={{ backgroundColor: RUN_TYPE_COLORS[4] }} />
                 4s: {counts[4]}
               </span>
               <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[3] }}>
@@ -1031,8 +1042,8 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[2] }} />
                 2s: {counts[2]}
               </span>
-              <span className="inline-flex items-center gap-1 font-semibold text-charcoal">
-                <span className="w-2 h-2 rounded-full border border-charcoal/40" style={{ backgroundColor: RUN_TYPE_COLORS[1] }} />
+              <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[1] }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[1] }} />
                 1s: {counts[1]}
               </span>
               <span className="text-taupe">· {counts.all} shots</span>

@@ -580,7 +580,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       );
       const color = overrideColor ?? tr.colorHex;
       const radius =
-        hb.runs >= 6 ? 0.16 : hb.runs === 4 ? 0.12 : hb.runs === 3 ? 0.10 : hb.runs === 2 ? 0.08 : 0.06;
+        hb.runs >= 6 ? 0.16 : hb.runs === 4 ? 0.13 : hb.runs === 3 ? 0.10 : hb.runs === 2 ? 0.09 : 0.07;
       const geo = new THREE.TubeGeometry(curve, 22, radius, 6, false);
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: alpha });
       bgGroup.add(new THREE.Mesh(geo, mat));
