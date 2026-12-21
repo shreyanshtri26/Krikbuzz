@@ -150,7 +150,13 @@ async function run() {
   await page.waitForTimeout(200);
   const askText = await page.locator('#ask-match').textContent();
   assert(askText?.includes('get_top_scorer'), 'Expected tool citation after clicking info button');
-  console.log('  [AUTH] KrikStat AI returned verified answer & info button revealed SQL tools');
+  // Also verify "How many wickets have fallen?" answers cleanly with real data (no false refusal!)
+  await page.locator('#ask-match button', { hasText: 'How many wickets have fallen?' }).click();
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#ask-match');
+    return el && el.textContent && el.textContent.toLowerCase().includes('wicket') && !el.textContent.includes("I can't answer that");
+  }, { timeout: 15000 });
+  console.log('  [AUTH] KrikStat AI answered both top scorer & wickets questions cleanly (0 false refusals)');
 
   // Logged-in Prediction panel should NOT say "Sign in to Predict" and should show OPEN
   const predText = await page.locator('text=Over Prediction').locator('..').locator('..').textContent();
@@ -222,27 +228,24 @@ async function run() {
   assert(testChartText?.includes('TEA BREAK'), 'Expected TEA BREAK band on TEST match chart');
   console.log(`  [AUTH] v2 verified: 14 unique nations, zero player leaks, Partnership RR strip, Fan Zone unlocked, ${flagCount} TeamFlags, T20 Worm, TEST Combo+TEA BREAK`);
 
-  // Verify Ball-by-Ball English / Hindi commentary toggle + Shastri/Bhogle/Razdan/Sidhu voice styles
-  await page.locator('[data-testid="comm-voice-shastri"]').click();
+  // Verify two clean Ball-by-Ball Commentary tabs: English (Shastri & Bhogle) | हिंदी (Razdan & Sidhu)
+  assert(
+    (await page.locator('[data-testid="comm-duo-label"]').textContent())?.includes('Ravi Shastri & Harsha Bhogle'),
+    'Expected Ravi Shastri & Harsha Bhogle label on English tab',
+  );
+  await page.locator('[data-testid="comm-tab-hi"]').click();
   await page.waitForTimeout(150);
-  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Shastri'), 'Expected Shastri style badge');
-  await page.locator('[data-testid="comm-voice-bhogle"]').click();
-  await page.waitForTimeout(150);
-  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Bhogle'), 'Expected Bhogle style badge');
-
-  await page.locator('[data-testid="comm-lang-hi"]').click();
-  await page.waitForTimeout(200);
-  const hiText = await page.locator('[data-testid="ball-feed"]').textContent();
-  assert(hiText?.includes('बॉल-दर-बॉल कमेंट्री'), 'Expected Hindi commentary heading after clicking हिंदी');
-  await page.locator('[data-testid="comm-voice-razdan"]').click();
-  await page.waitForTimeout(150);
-  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Razdan'), 'Expected Razdan style badge');
-  await page.locator('[data-testid="comm-voice-sidhu"]').click();
-  await page.waitForTimeout(150);
-  assert((await page.locator('[data-testid="ball-feed"]').textContent())?.includes('Sidhu'), 'Expected Sidhu style badge');
-  await page.locator('[data-testid="comm-lang-en"]').click();
-  await page.waitForTimeout(150);
-  console.log('  [AUTH] Ball-by-Ball EN (Shastri/Bhogle) & हिंदी (Razdan/Sidhu) commentary verified');
+  assert(
+    (await page.locator('[data-testid="comm-duo-label"]').textContent())?.includes('Vivek Razdan & Navjot Sidhu'),
+    'Expected Vivek Razdan & Navjot Sidhu label on Hindi tab',
+  );
+  assert(
+    (await page.locator('[data-testid="ball-feed"]').textContent())?.includes('बॉल-दर-बॉल कमेंट्री'),
+    'Expected Hindi heading after switching to हिंदी tab',
+  );
+  await page.locator('[data-testid="comm-tab-en"]').click();
+  await page.waitForTimeout(120);
+  console.log('  [AUTH] Two-tab Ball-by-Ball Commentary (English: Shastri & Bhogle | हिंदी: Razdan & Sidhu) verified');
 
   // Return to ALL tab & verify Wagon Wheel defaults to 3D Replay with 6/4/3/2/1 filters, true full-screen modal & 2D zoom
   await page.getByRole('tab', { name: 'ALL', exact: true }).click();

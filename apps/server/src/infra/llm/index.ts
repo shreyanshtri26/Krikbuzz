@@ -309,10 +309,19 @@ function buildDeterministicToolAnswer(
     return `${top.batter} is the top scorer with ${top.runs} runs off ${top.balls} balls (${top.fours} fours, ${top.sixes} sixes, SR ${top.strikeRate}).`;
   }
   if ('get_wickets' in toolResults) {
-    const w = toolResults.get_wickets as { count: number; wickets: Array<{ batter: string; bowler: string; over: number; ball: number; dismissal: string }> };
+    const w = toolResults.get_wickets as {
+      count: number;
+      innings1Count?: number;
+      innings2Count?: number;
+      wickets: Array<{ innings: number; batter: string; bowler: string; over: number; ball: number; dismissal: string }>;
+    };
     if (w.count === 0) return 'No wickets have fallen yet (0 wickets).';
     const last = w.wickets[w.wickets.length - 1];
-    return `${w.count} wicket${w.count > 1 ? 's' : ''} fallen. Latest: ${last.batter} (${last.dismissal}) at ${last.over}.${last.ball}.`;
+    const split =
+      typeof w.innings2Count === 'number' && w.innings2Count > 0
+        ? ` (${w.innings1Count ?? 0} in innings 1, ${w.innings2Count} in innings 2)`
+        : '';
+    return `${w.count} wicket${w.count > 1 ? 's' : ''} fallen${split}. Latest: ${last.batter} (${last.dismissal}) at ${last.over}.${last.ball}.`;
   }
   if ('get_over_summary' in toolResults) {
     const ov = toolResults.get_over_summary as { innings: number; over: number; runs: number; wickets: number };
@@ -398,24 +407,25 @@ export async function answerMatchQuestion(
     { temperature: 0, maxTokens: 300 },
   );
 
-  if (llmAnswer) {
+  if (llmAnswer && llmAnswer !== REFUSAL_MESSAGE) {
     const check = validateNumbers(llmAnswer, toolResults);
-    if (!check.valid) {
-      return { answer: REFUSAL_MESSAGE, sources, refused: true };
+    if (check.valid) {
+      const out: AskResult = {
+        answer: llmAnswer,
+        sources,
+        refused: false,
+      };
+      if (cacheKey) {
+        const now = Date.now();
+        pruneAskCache(now);
+        askAnswerCache.set(cacheKey, { value: out, expiresAt: now + ASK_CACHE_TTL_MS });
+      }
+      return out;
     }
-    const out: AskResult = {
-      answer: llmAnswer,
-      sources,
-      refused: llmAnswer === REFUSAL_MESSAGE,
-    };
-    if (cacheKey && !out.refused) {
-      const now = Date.now();
-      pruneAskCache(now);
-      askAnswerCache.set(cacheKey, { value: out, expiresAt: now + ASK_CACHE_TTL_MS });
-    }
-    return out;
+    console.warn('[ask] LLM output rejected by numeric validator, falling back to grounded SQL template:', check.offending);
   }
 
+  // Always prefer our strictly grounded SQL tool answer when LLM slips or unnecessarily refuses
   const fallback = buildDeterministicToolAnswer(toolResults, question);
   const check = validateNumbers(fallback, toolResults);
   if (!check.valid) {
