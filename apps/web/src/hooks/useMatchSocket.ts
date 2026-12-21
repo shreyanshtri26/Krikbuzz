@@ -15,6 +15,7 @@ interface MatchSocketCallbacks {
   onLeaderboard?: (entries: LeaderboardEntry[], overInfo?: { over: number; actualRuns: number; actualBucket: string }) => void;
   onOverStatus?: (info: { innings: number; over: number; status: 'open' | 'locked' | 'completed' }) => void;
   onSummary?: (summary: InningsSummaryData) => void;
+  onReset?: () => void;
 }
 
 function getWsUrl(matchId: string, since: number): string {
@@ -53,8 +54,21 @@ export function useMatchSocket(matchId: string, callbacks: MatchSocketCallbacks)
         bySeq.set(b.seq, existing ? { ...existing, ...b, commentary: b.commentary ?? existing.commentary } : b);
       }
       const sorted = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+      // Detect any demo-loop reset where (innings, over) drops backwards and drop all prior-match balls
+      let startIdx = 0;
+      for (let i = 1; i < sorted.length; i += 1) {
+        const prevBall = sorted[i - 1];
+        const currBall = sorted[i];
+        if (
+          currBall.innings < prevBall.innings ||
+          (currBall.innings === prevBall.innings && currBall.over < prevBall.over)
+        ) {
+          startIdx = i;
+        }
+      }
+      const currentMatchBalls = startIdx > 0 ? sorted.slice(startIdx) : sorted;
       // Keep up to 800 deliveries so both innings stay intact for Worm, Manhattan & Compare graphs
-      return sorted.slice(-800);
+      return currentMatchBalls.slice(-800);
     });
   }, []);
 
@@ -156,6 +170,9 @@ export function useMatchSocket(matchId: string, callbacks: MatchSocketCallbacks)
               innings: Number(msg.innings ?? 1),
               highlights: (msg.highlights as string[]) ?? [],
             });
+          } else if (type === 'reset') {
+            setBalls([]);
+            cbRef.current.onReset?.();
           }
         } catch {
           // ignore malformed frames

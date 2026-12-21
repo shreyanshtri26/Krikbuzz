@@ -27,6 +27,16 @@ export async function cacheBallAfterCommit(matchId: string, ball: CachedBall): P
   }
 }
 
+export async function clearBallCache(matchId: string): Promise<void> {
+  const redis = getRedis();
+  if (!redis || redis.status !== 'ready') return;
+  try {
+    await redis.del(`balls:${matchId}`);
+  } catch {
+    // ignore cache clear failure
+  }
+}
+
 export async function getCachedBallsSince(
   matchId: string,
   sinceSeq: number,

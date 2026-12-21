@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 import { withTx } from '../infra/db/tx.js';
 import { publish } from '../infra/bus.js';
-import { cacheBallAfterCommit, getLastPublishedSeq, setScoreboardCache } from '../infra/cache.js';
+import { cacheBallAfterCommit, clearBallCache, getLastPublishedSeq, setScoreboardCache } from '../infra/cache.js';
 import { xadd, STREAM_BALLS } from '../infra/queue.js';
 import { createLeaderLock } from '../infra/lock.js';
 import { getBallsSince, formatBallWire, getMatchById, listMatches } from '../infra/repos/balls.js';
@@ -203,6 +203,7 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
     const maxLegalBalls = match.total_overs * 6;
     let innings = currentScore.innings || 1;
     let workingScore = currentScore;
+    let didReset = false;
 
     // Reset to next innings or loop demo forever when match completes
     if (workingScore.legalBalls >= maxLegalBalls || workingScore.wickets >= 10) {
@@ -222,6 +223,7 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
         );
         innings = 1;
         workingScore = initialScoreState(1);
+        didReset = true;
       } else {
         // Non-demo match complete; stop adding balls
         await client.query(`UPDATE matches SET status = 'completed' WHERE id = $1`, [matchId]);
@@ -325,6 +327,7 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
       overTransition,
       isOverComplete: delivery.isLegal && (delivery.ballInOver === 6 || isInningsEnd),
       isInningsEnd,
+      didReset,
     };
   });
 
@@ -335,6 +338,7 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
     wire,
     isOverComplete: result.isOverComplete,
     isInningsEnd: result.isInningsEnd,
+    didReset: result.didReset,
     result,
   };
 }
@@ -342,7 +346,15 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
 export async function simulateOneBall(matchId: string) {
   const res = await simulateOneBallDetailed(matchId);
   if (!res) return null;
-  const { wire, result } = res;
+  const { wire, result, didReset } = res;
+
+  if (didReset) {
+    // Clear stale Redis replay balls & notify connected clients before publishing the fresh match's ball 1
+    await Promise.all([
+      clearBallCache(matchId),
+      publish(`match:${matchId}`, { type: 'reset', matchId }),
+    ]);
+  }
 
   // Write-after-commit: cache, pub/sub, and stream
   await Promise.all([

@@ -156,7 +156,18 @@ export default function App() {
       const targetId = activeMatchIdRef.current;
       setLiveScore(score);
       setMatches((prev) =>
-        prev.map((m) => (m.id === targetId ? { ...m, score } : m)),
+        prev.map((m) => {
+          if (m.id !== targetId) return m;
+          const prevList = m.inningsScores ?? [];
+          const hasOldInn2 = prevList.some((s) => s.innings === 2);
+          const nextInningsScores =
+            score.innings === 1 && hasOldInn2 && score.legalBalls <= 6
+              ? [score]
+              : [...prevList.filter((s) => s.innings !== score.innings), score].sort(
+                  (a, b) => a.innings - b.innings,
+                );
+          return { ...m, score, inningsScores: nextInningsScores };
+        }),
       );
       // Debounce scorecard refresh so WS replay bursts trigger 1 fetch instead of N
       if (scorecardDebounceRef.current) clearTimeout(scorecardDebounceRef.current);
@@ -183,6 +194,11 @@ export default function App() {
     },
     onSummary: (sum) => {
       setSummaries((prev) => [...prev.filter((s) => s.innings !== sum.innings), sum]);
+    },
+    onReset: () => {
+      setSummaries([]);
+      void loadScorecard(activeMatchId);
+      void loadMatches();
     },
   });
 
@@ -476,6 +492,7 @@ export default function App() {
             teamAShort={activeMatch.teams.aShort}
             teamBShort={activeMatch.teams.bShort}
             score={liveScore ?? activeMatch.score}
+            innings1Score={activeMatch.inningsScores?.find((s) => s.innings === 1)}
             recentBalls={balls}
           />
         )}
