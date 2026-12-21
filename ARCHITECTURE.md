@@ -67,7 +67,7 @@ flowchart LR
 **Request paths**
 
 1. **Hot path (ball):** Simulator → Postgres transaction (ball, scoreboard, over state) → commit → Redis `PUBLISH match:{id}` → every WS node → every socket subscribed to that match. There is no LLM call and no extra DB read on this path.
-2. **Warm path (async):** Simulator → Redis Stream `balls` → consumer groups (AI commentary, over scorer, push notifier). Each group acks independently and retries on failure.
+2. **Warm path (async):** Simulator → Redis Stream `stream:balls` → consumer groups (AI commentary, over scorer, push notifier). Each group acks independently and retries on failure.
 3. **Cold path (REST):** auth, match list, replay, predictions, leaderboard, chat, ask.
 
 ---
@@ -327,7 +327,7 @@ erDiagram
   users {
     uuid id PK
     citext email UK
-    text password_hash "argon2id / bcrypt 12"
+    text password_hash "bcrypt 12"
     text name
     text role "CHECK in (fan, admin)"
     timestamptz created_at
@@ -463,6 +463,7 @@ Other message types: `commentary {seq, line}`, `chat {...}`, `leaderboard {top}`
 | `lb:{match}` | ZSET | no TTL | scorer after commit | `/leaderboard` |
 | `chat:rl:{user}` | ZSET | 10 s window | chat route | chat route |
 | `cm:{match}:{seq}` | STRING | 1 h | AI worker | replay enrich |
+| `redis:last_published:{match}` | STRING | no TTL | simulator after commit | startup reconciler |
 | HTTP | `Cache-Control: public, max-age=1` on `/matches`, `ETag` on `/balls` | n/a | n/a | CDN / browser |
 
 The policy is **cache-aside with write-after-commit**: the cache is only ever written after a successful DB commit, so it can be stale but is never ahead of the truth. Any miss falls through to Postgres.

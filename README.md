@@ -98,6 +98,7 @@ The seed creates both accounts (overridable in `.env`). Signup always creates a 
 | Method | Path | Auth | Response |
 |---|---|---|---|
 | GET | `/api/health` | none | `{ "status": "ok" }` |
+| GET | `/api/health/deep` | none | `{ status, checks: { postgres, redis, llmCircuit } }` |
 | POST | `/api/auth/signup` `{email,password,name}` | none | `{ token, user }` |
 | POST | `/api/auth/login` `{email,password}` | none | `{ token, user }` |
 | GET | `/api/matches` | none | `[ { id, teams, status, score } ]` |
@@ -134,19 +135,19 @@ Legend: ✅ done · 🟡 partial · ⬜ planned
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| M1 | Auth and roles (fan/admin, server-enforced) | ⬜ | JWT, bcrypt, `requireRole` |
-| M2 | Sequenced ball log, scoreboard (legal balls, run rate) | ⬜ | `domain/scoreboard.apply` pure plus unit tests |
-| M3 | WS fan-out < 1 s, reconnect replay in order | ⬜ | subscribe → replay → flush with dedup |
-| M4 | Predictions: lock, one per over, scoring, live leaderboard | ⬜ | DB unique, `FOR SHARE` lock, idempotent scorer |
-| M5 | Chat: realtime, 5 per 10 s limit, AI moderation (422) | ⬜ | Redis sliding window, blocklist plus LLM |
-| M6a | AI commentary per ball, non-blocking | ⬜ | Stream worker, template fallback |
-| M6b | Ask the match, grounded, refuses unknowns | ⬜ | Tools plus numeric validator |
-| M7 | Responsive, loading/empty/error states, a11y basics | ⬜ | `aria-live` scoreboard, keyboard nav |
-| G1 | 2 WS hub instances via Redis pub/sub | ⬜ | docker compose `api` x2 behind nginx |
-| G2 | AI innings summary with 3 highlights | ⬜ | `summaryWorker` |
-| B1 | Push notifications for wickets | ⬜ | Web Push (VAPID), `pushWorker` |
-| B2 | Offline PWA scorecard | ⬜ | Service worker, stale-while-revalidate |
-| B3 | Voice "Ask the match" | ⬜ | Web Speech API (`SpeechRecognition`), text fallback |
+| M1 | Auth and roles (fan/admin, server-enforced) | ✅ | JWT, bcrypt (cost 12), `requireRole` re-reads DB |
+| M2 | Sequenced ball log, scoreboard (legal balls, run rate) | ✅ | `domain/scoreboard.applyBall` pure + unit tests |
+| M3 | WS fan-out < 1 s, reconnect replay in order | ✅ | subscribe → buffer → replay → flush with dedup |
+| M4 | Predictions: lock, one per over, scoring, live leaderboard | ✅ | DB unique, `FOR SHARE` lock, idempotent scorer |
+| M5 | Chat: realtime, 5 per 10 s limit, AI moderation (422) | ✅ | Redis sliding window + in-memory fallback, blocklist + LLM |
+| M6a | AI commentary per ball, non-blocking | ✅ | Stream worker, template fallback |
+| M6b | Ask the match, grounded, refuses unknowns | ✅ | 7 fixed SQL tools + numeric validator |
+| M7 | Responsive, loading/empty/error states, a11y basics | ✅ | Beige & Orange UI, `aria-live` scoreboard, keyboard nav |
+| G1 | 2 WS hub instances via Redis pub/sub | ✅ | docker compose `api1`/`api2` behind nginx |
+| G2 | AI innings summary with 3 highlights | ✅ | `summaryWorker` |
+| B1 | Push notifications for wickets | ✅ | Web Push (VAPID), `pushWorker` |
+| B2 | Offline PWA scorecard | ✅ | Service worker (`public/sw.js`), stale-while-revalidate |
+| B3 | Voice "Ask the match" | ✅ | Web Speech API (`SpeechRecognition`), text fallback |
 
 Update this table as each feature lands.
 
