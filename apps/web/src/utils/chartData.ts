@@ -1,10 +1,22 @@
 export interface ChartBallInput {
   innings: number;
   over: number;
+  ball?: number;
   runs: number;
   extras: number;
   isLegal: boolean;
   wicket: boolean;
+  batter?: string;
+  bowler?: string;
+  dismissal?: string | null;
+}
+
+export interface WicketMarkerDetail {
+  over: number;
+  ball: number;
+  batter: string;
+  bowler: string;
+  dismissal: string;
 }
 
 export interface OverBucketPoint {
@@ -12,6 +24,7 @@ export interface OverBucketPoint {
   runs: number;
   cumulativeRuns: number;
   wickets: number;
+  wicketDetails: WicketMarkerDetail[];
   cumulativeWickets: number;
   legalBalls: number;
   runRate: number;
@@ -27,12 +40,67 @@ export interface DualInningsChartData {
   sessionBreakOver: number | null;
 }
 
+export interface PartnershipSummary {
+  runs: number;
+  balls: number;
+  runRate: number;
+  batterA?: { name: string; runs: number; balls: number };
+  batterB?: { name: string; runs: number; balls: number };
+}
+
+/**
+ * Computes the true active partnership since the last wicket in the given innings
+ * (Cricbuzz-style: runs(balls) · RR).
+ */
+export function computeCurrentPartnership(
+  balls: ChartBallInput[],
+  innings: number,
+): PartnershipSummary {
+  const innBalls = balls.filter((b) => b.innings === innings);
+  if (innBalls.length === 0) return { runs: 0, balls: 0, runRate: 0 };
+
+  let lastWicketIdx = -1;
+  for (let i = innBalls.length - 1; i >= 0; i -= 1) {
+    if (innBalls[i].wicket) {
+      lastWicketIdx = i;
+      break;
+    }
+  }
+
+  const pBalls = innBalls.slice(lastWicketIdx + 1);
+  let runs = 0;
+  let legalBalls = 0;
+  const byBatter = new Map<string, { runs: number; balls: number }>();
+
+  for (const b of pBalls) {
+    runs += (b.runs ?? 0) + (b.extras ?? 0);
+    if (b.isLegal) legalBalls += 1;
+    if (b.batter) {
+      const prev = byBatter.get(b.batter) ?? { runs: 0, balls: 0 };
+      prev.runs += b.runs ?? 0;
+      if (b.isLegal) prev.balls += 1;
+      byBatter.set(b.batter, prev);
+    }
+  }
+
+  const runRate = legalBalls > 0 ? Number(((runs / legalBalls) * 6).toFixed(2)) : 0;
+  const pairs = [...byBatter.entries()].map(([name, s]) => ({ name, ...s }));
+
+  return {
+    runs,
+    balls: legalBalls,
+    runRate,
+    batterA: pairs[0],
+    batterB: pairs[1],
+  };
+}
+
 /**
  * Aggregates ball-by-ball events into per-over series for both innings:
  * - Cumulative runs (Worm line chart for T20 / ODI)
  * - Runs per over (Manhattan bars & Test Combo Bar layer)
  * - Cumulative run rate (Test Combo Line overlay)
- * - Wicket markers per over
+ * - Wicket ball markers with exact dismissal details for hover tooltips
  */
 export function buildMatchChartData(
   balls: ChartBallInput[],
@@ -42,12 +110,24 @@ export function buildMatchChartData(
     const filtered = balls.filter((b) => b.innings === innings);
     if (filtered.length === 0) return [];
 
-    const byOver = new Map<number, { runs: number; wickets: number; legalBalls: number }>();
+    const byOver = new Map<
+      number,
+      { runs: number; wickets: number; wicketDetails: WicketMarkerDetail[]; legalBalls: number }
+    >();
     for (const b of filtered) {
       const overNo = Math.max(1, b.over);
-      const prev = byOver.get(overNo) ?? { runs: 0, wickets: 0, legalBalls: 0 };
+      const prev = byOver.get(overNo) ?? { runs: 0, wickets: 0, wicketDetails: [], legalBalls: 0 };
       prev.runs += (b.runs ?? 0) + (b.extras ?? 0);
-      if (b.wicket) prev.wickets += 1;
+      if (b.wicket) {
+        prev.wickets += 1;
+        prev.wicketDetails.push({
+          over: overNo,
+          ball: b.ball ?? 0,
+          batter: b.batter ?? 'Batter',
+          bowler: b.bowler ?? 'Bowler',
+          dismissal: b.dismissal ?? 'out',
+        });
+      }
       if (b.isLegal) prev.legalBalls += 1;
       byOver.set(overNo, prev);
     }
@@ -68,6 +148,7 @@ export function buildMatchChartData(
         runs: entry.runs,
         cumulativeRuns: cumRuns,
         wickets: entry.wickets,
+        wicketDetails: entry.wicketDetails,
         cumulativeWickets: cumWickets,
         legalBalls: entry.legalBalls,
         runRate,

@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import type { BattingStat, BowlingStat, WicketEvent } from '../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import type { BallEvent, BattingStat, BowlingStat, WicketEvent } from '../types';
+import { computeCurrentPartnership } from '../utils/chartData';
 
 interface ScorecardGridProps {
   batting: BattingStat[];
   bowling: BowlingStat[];
   wickets: WicketEvent[];
+  balls?: BallEvent[];
   loading: boolean;
   error: string | null;
 }
@@ -13,6 +15,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
   batting,
   bowling,
   wickets,
+  balls = [],
   loading,
   error,
 }) => {
@@ -31,6 +34,15 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
   const filteredBatting = batting.filter((r) => r.innings === selectedInnings);
   const filteredBowling = bowling.filter((r) => r.innings === selectedInnings);
   const filteredWickets = wickets.filter((w) => w.innings === selectedInnings);
+
+  const partnership = useMemo(
+    () => computeCurrentPartnership(balls, selectedInnings),
+    [balls, selectedInnings],
+  );
+  const lastWicket = filteredWickets[filteredWickets.length - 1] ?? null;
+  const shareA = partnership.batterA && partnership.runs > 0
+    ? Math.min(100, Math.round((partnership.batterA.runs / partnership.runs) * 100))
+    : 50;
   if (loading && batting.length === 0) {
     return (
       <div className="rounded-xl bg-sand border border-sandstone p-6 shadow-card space-y-3 animate-pulse">
@@ -82,6 +94,48 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
             Milestones in Orange
           </span>
         </div>
+
+        {/* Cricbuzz-style Partnership & Run Rate Strip */}
+        {(partnership.balls > 0 || lastWicket) && (
+          <div
+            data-testid="partnership-strip"
+            className="px-4 sm:px-5 py-2.5 bg-parchment/90 border-b border-sandstone flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-3 flex-wrap min-w-0">
+              <span className="font-bold uppercase tracking-wider text-[10px] text-taupe">
+                Current Partnership
+              </span>
+              <span className="font-mono font-bold text-charcoal tabular-nums">
+                {partnership.runs}({partnership.balls})
+              </span>
+              <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-terracotta/12 text-terracotta border border-terracotta/25 tabular-nums">
+                RR {partnership.runRate.toFixed(2)}
+              </span>
+
+              {partnership.batterA && partnership.batterB && (
+                <div className="hidden md:flex items-center gap-2 text-[11px] font-mono text-taupe">
+                  <span className="text-charcoal font-semibold">
+                    {partnership.batterA.name} {partnership.batterA.runs}({partnership.batterA.balls})
+                  </span>
+                  <div className="w-20 h-1.5 rounded-full bg-sandstone overflow-hidden flex">
+                    <div className="h-full bg-terracotta" style={{ width: `${shareA}%` }} />
+                    <div className="h-full bg-charcoal/70" style={{ width: `${100 - shareA}%` }} />
+                  </div>
+                  <span>
+                    {partnership.batterB.name} {partnership.batterB.runs}({partnership.batterB.balls})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {lastWicket && (
+              <div className="text-[11px] text-taupe font-mono truncate">
+                <span className="font-sans font-semibold text-charcoal">Last Wkt:</span>{' '}
+                {lastWicket.batter} ({lastWicket.over}.{lastWicket.ball} ov)
+              </div>
+            )}
+          </div>
+        )}
 
         {filteredBatting.length === 0 ? (
           <div className="p-6 text-sm text-taupe bg-parchment">

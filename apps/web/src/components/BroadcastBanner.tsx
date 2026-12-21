@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bell, BellRing } from 'lucide-react';
 import type { BallEvent, BattingStat, BowlingStat, MatchSummary, ScoreSnapshot } from '../types';
+import { computeCurrentPartnership } from '../utils/chartData';
 import { TeamFlag } from './TeamFlag';
 
 interface BroadcastBannerProps {
@@ -45,8 +46,7 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
     bowling.filter((bw) => bw.innings === inn)[0] ??
     null;
 
-  const partnershipRuns = activeBatters.reduce((sum, b) => sum + b.runs, 0);
-  const partnershipBalls = activeBatters.reduce((sum, b) => sum + b.balls, 0);
+  const partnership = computeCurrentPartnership(recentBalls, inn);
   const lastSix = recentBalls.slice(-6);
   const maxLegal = Math.max(1, match.totalOvers * 6);
   const progressPct = Math.min(100, Math.round((score.legalBalls / maxLegal) * 100));
@@ -84,13 +84,13 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
                 {score.wickets}
               </span>
               <span className="font-mono text-xs text-taupe tabular-nums">
-                ({score.overs} ov · RR {score.runRate.toFixed(2)})
+                ({score.overs} ov · CRR {score.runRate.toFixed(2)})
               </span>
             </div>
           </div>
         </div>
 
-        {/* Column 2: Active batting pair, partnership & current bowler */}
+        {/* Column 2: Active batting pair, Cricbuzz-style Partnership with RR & current bowler */}
         <div className="lg:col-span-4 lg:border-x lg:border-sandstone/80 lg:px-4 space-y-1.5 text-xs">
           {activeBatters.length > 0 ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -109,13 +109,20 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
             <div className="text-taupe">Innings {inn} in progress</div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-taupe font-mono">
-            <span>
-              Pair: <strong className="text-charcoal">{partnershipRuns}({partnershipBalls})</strong>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <span className="inline-flex items-center gap-1.5 text-taupe">
+              P&apos;ship:{' '}
+              <strong className="text-charcoal">
+                {partnership.runs}({partnership.balls})
+              </strong>
+              <span className="px-1.5 py-0.5 rounded bg-parchment border border-sandstone text-[10px] font-bold text-terracotta">
+                RR {partnership.runRate.toFixed(2)}
+              </span>
             </span>
             {activeBowler && (
-              <span className="truncate">
-                Bowl: <strong className="text-charcoal">{activeBowler.bowler}</strong> {activeBowler.wickets}-{activeBowler.runs} ({activeBowler.overs})
+              <span className="text-taupe truncate">
+                Bowl: <strong className="text-charcoal">{activeBowler.bowler}</strong>{' '}
+                {activeBowler.wickets}-{activeBowler.runs} ({activeBowler.overs})
               </span>
             )}
           </div>
