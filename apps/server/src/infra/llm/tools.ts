@@ -173,6 +173,7 @@ export const matchTools = {
         innings: b.innings,
         over: b.over_no,
         ball: b.ball_in_over,
+        overBall: `${b.over_no}.${b.ball_in_over}`,
         batter: b.batter,
         bowler: b.bowler,
         runs: b.runs_bat,
@@ -192,11 +193,23 @@ export const matchTools = {
         innings: b.innings,
         over: b.over_no,
         ball: b.ball_in_over,
+        overBall: `${b.over_no}.${b.ball_in_over}`,
         batter: b.batter,
         bowler: b.bowler,
         dismissal: b.dismissal ?? 'out',
       }));
-    return { count: wickets.length, wickets };
+    const innings1Count = wickets.filter((w) => w.innings === 1).length;
+    const innings2Count = wickets.filter((w) => w.innings === 2).length;
+    return {
+      count: wickets.length,
+      innings1Count,
+      innings2Count,
+      byInnings: [
+        { innings: 1, count: innings1Count },
+        ...(innings2Count > 0 ? [{ innings: 2, count: innings2Count }] : []),
+      ],
+      wickets,
+    };
   },
 };
 

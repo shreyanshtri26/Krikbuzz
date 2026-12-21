@@ -89,31 +89,124 @@ function createBoardTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createPitchLabelSprite(text: string): THREE.Sprite {
+/**
+ * Generates a smooth Gaussian density heatmap texture across the 22-yard pitch strip
+ * (plane spans X = [-1.6, 1.6], Z = [-11.2, 11.2]) with broadcast thermal coloring:
+ *   Low density (#2E6F40 green) -> Medium (#F59E0B amber) -> High (#E05A2B terracotta) -> Peak (#B91C1C).
+ */
+function createPitchDensityTexture(
+  points: Array<{ x: number; z: number; weight: number }>,
+): THREE.CanvasTexture {
+  const W = 256;
+  const H = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = 160;
-  canvas.height = 44;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = 'rgba(235, 227, 213, 0.92)';
+    // 1. Accumulate soft radial Gaussian alpha kernels
+    const alphaCanvas = document.createElement('canvas');
+    alphaCanvas.width = W;
+    alphaCanvas.height = H;
+    const actx = alphaCanvas.getContext('2d');
+    if (actx) {
+      actx.clearRect(0, 0, W, H);
+      for (const p of points) {
+        const px = ((p.x + 1.6) / 3.2) * W;
+        const py = ((p.z + 11.2) / 22.4) * H;
+        const radius = 58;
+        const grad = actx.createRadialGradient(px, py, 2, px, py, radius);
+        const a = Math.min(0.45, 0.16 * p.weight);
+        grad.addColorStop(0, `rgba(0,0,0,${a})`);
+        grad.addColorStop(0.5, `rgba(0,0,0,${a * 0.45})`);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        actx.fillStyle = grad;
+        actx.beginPath();
+        actx.arc(px, py, radius, 0, Math.PI * 2);
+        actx.fill();
+      }
+
+      // 2. Colorize accumulated density via smooth thermal LUT
+      const img = actx.getImageData(0, 0, W, H);
+      const data = img.data;
+      const out = ctx.createImageData(W, H);
+      const odata = out.data;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const t = Math.min(1, data[i + 3] / 190); // normalize intensity 0..1
+        if (t < 0.03) continue;
+
+        let r = 46;
+        let g = 111;
+        let b = 64;
+        if (t < 0.35) {
+          // Pitch Green (#2E6F40) -> Warm Amber (#F59E0B)
+          const k = t / 0.35;
+          r = Math.round(46 + (245 - 46) * k);
+          g = Math.round(111 + (158 - 111) * k);
+          b = Math.round(64 + (11 - 64) * k);
+        } else if (t < 0.72) {
+          // Warm Amber (#F59E0B) -> Terracotta Orange (#E05A2B)
+          const k = (t - 0.35) / 0.37;
+          r = Math.round(245 + (224 - 245) * k);
+          g = Math.round(158 + (90 - 158) * k);
+          b = Math.round(11 + (43 - 11) * k);
+        } else {
+          // Terracotta Orange (#E05A2B) -> Hot Core Crimson (#B91C1C)
+          const k = (t - 0.72) / 0.28;
+          r = Math.round(224 + (185 - 224) * k);
+          g = Math.round(90 + (28 - 90) * k);
+          b = Math.round(43 + (28 - 43) * k);
+        }
+
+        odata[i] = r;
+        odata[i + 1] = g;
+        odata[i + 2] = b;
+        odata[i + 3] = Math.min(230, Math.round(t * 255 * 1.15));
+      }
+      ctx.putImageData(out, 0, 0);
+
+      // 3. Draw crisp subtle length divider lines directly on the pitch surface
+      ctx.strokeStyle = 'rgba(28,30,33,0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      for (const zMark of [3.8, 4.6, 5.4, 9.0]) {
+        const py = ((zMark + 11.2) / 22.4) * H;
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(W, py);
+        ctx.stroke();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Flat ground-painted decal for pitch length zone labels (never overlaps from any angle!) */
+function createGroundLabelTexture(text: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(235, 227, 213, 0.94)';
     ctx.strokeStyle = '#D6CBB9';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(4, 4, 152, 36, 10);
+    ctx.roundRect(6, 6, 244, 52, 12);
     ctx.fill();
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#1C1E21';
-    ctx.font = 'bold 20px ui-monospace, monospace';
-    ctx.fillText(text, 80, 23);
+    ctx.font = 'bold 28px ui-monospace, monospace';
+    ctx.fillText(text, 128, 33);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.2, 0.9, 1);
-  return sprite;
+  return tex;
 }
 
 function createZoneLabelSprite(label: string, runs: number, pct: number, isHotspot: boolean): THREE.Sprite {
@@ -317,7 +410,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
     innerCircle.position.y = 0.03;
     scene.add(innerCircle);
 
-    // 8 radial compass divider spokes (very subtle)
+    // 8 radial compass divider spokes + flat turf fielding-position / Off & Leg Side labels
     const spokesGroup = new THREE.Group();
     const spokeMat = new THREE.LineBasicMaterial({ color: '#F7F3EB', transparent: true, opacity: 0.22 });
     for (let i = 0; i < 8; i += 1) {
@@ -328,6 +421,44 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       ];
       spokesGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), spokeMat));
     }
+
+    const createFieldTextPlane = (text: string, w: number, h: number, color: string, bgAlpha = 0) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        if (bgAlpha > 0) {
+          ctx.fillStyle = `rgba(28, 30, 33, ${bgAlpha})`;
+          ctx.beginPath();
+          ctx.roundRect(12, 8, 232, 48, 24);
+          ctx.fill();
+        }
+        ctx.font = 'bold 28px ui-sans-serif, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = color;
+        ctx.fillText(text, 128, 33);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      return mesh;
+    };
+
+    // Subtle OFF SIDE (right/east) & LEG SIDE (left/west) badges near outer perimeter
+    const offSideBadge = createFieldTextPlane('OFF SIDE', 11.5, 2.8, '#F7F3EB', 0.34);
+    offSideBadge.position.set(22.5, 0.05, 0);
+    spokesGroup.add(offSideBadge);
+
+    const legSideBadge = createFieldTextPlane('LEG SIDE', 11.5, 2.8, '#F7F3EB', 0.34);
+    legSideBadge.position.set(-22.5, 0.05, 0);
+    spokesGroup.add(legSideBadge);
+
     scene.add(spokesGroup);
 
     const boardTex = createBoardTexture();
@@ -426,8 +557,13 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
         const child = group.children.pop()!;
         if (child instanceof THREE.Line || child instanceof THREE.Mesh) {
           child.geometry.dispose();
-          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
-          else child.material.dispose();
+          const disposeMat = (m: THREE.Material) => {
+            const basic = m as THREE.MeshBasicMaterial;
+            basic.map?.dispose();
+            m.dispose();
+          };
+          if (Array.isArray(child.material)) child.material.forEach(disposeMat);
+          else disposeMat(child.material);
         } else if (child instanceof THREE.Sprite) {
           child.material.map?.dispose();
           child.material.dispose();
@@ -505,55 +641,68 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
         }
       }
 
-      // 4. Pitch-Map Bounce Heatmap: clean shaded length bands + spread-out bounce dots + side labels
+      // 4. Pitch-Map Smooth Gaussian Density Heatmap + flat ground zone labels + wicket pins
       if (s.lens === 'pitch') {
-        const bands: Array<{ label: string; zMin: number; zMax: number; tint: string }> = [
-          { label: 'SHORT', zMin: 1.8, zMax: 3.8, tint: '#6B635B' },
-          { label: 'GOOD', zMin: 3.8, zMax: 4.6, tint: '#2E6F40' },
-          { label: 'FULL', zMin: 4.6, zMax: 5.4, tint: '#E05A2B' },
-          { label: 'YORKER', zMin: 5.4, zMax: 9.0, tint: '#1C1E21' },
-        ];
-        for (const band of bands) {
-          const depth = band.zMax - band.zMin;
-          const midZ = (band.zMin + band.zMax) / 2;
-          const plane = new THREE.Mesh(
-            new THREE.PlaneGeometry(3.15, depth),
-            new THREE.MeshBasicMaterial({ color: band.tint, transparent: true, opacity: 0.14 }),
-          );
-          plane.rotation.x = -Math.PI / 2;
-          plane.position.set(0, 0.04, midZ);
-          heatmapGroup.add(plane);
-
-          const lbl = createPitchLabelSprite(band.label);
-          lbl.position.set(-3.4, 0.45, midZ);
-          heatmapGroup.add(lbl);
-        }
-
         const pBalls = s.allBalls.filter((b) =>
           s.pitchFilter === 'all' ? true : pitchLengthOfBall(b) === s.pitchFilter,
         );
-        for (const pb of pBalls.slice(-120)) {
-          const tr = buildDeliveryTrajectory(pb);
-          // Slight horizontal line spread based on deterministic hash so dots form a real heatmap cluster
-          const xSpread = pb.extraType === 'wd' ? tr.bounce.x : ((((pb.seq * 37) % 100) / 100) - 0.5) * 2.1;
-          const zJitter = ((((pb.seq * 23) % 100) / 100) - 0.5) * 0.45;
-          const bx = Math.max(-1.45, Math.min(1.45, xSpread));
-          const bz = Math.max(2.0, Math.min(8.8, tr.bounce.z + zJitter));
 
-          const color = pb.wicket ? '#1C1E21' : pb.runs >= 4 ? '#E05A2B' : '#2E6F40';
-          const dotGeo = new THREE.CylinderGeometry(pb.wicket ? 0.25 : 0.18, pb.wicket ? 0.25 : 0.18, 0.09, 14);
-          const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color }));
-          dot.position.set(bx, 0.1, bz);
-          heatmapGroup.add(dot);
-          if (pb.wicket) {
-            const halo = new THREE.Mesh(
-              new THREE.RingGeometry(0.28, 0.41, 16),
-              new THREE.MeshBasicMaterial({ color: '#F7F3EB', side: THREE.DoubleSide }),
-            );
-            halo.rotation.x = -Math.PI / 2;
-            halo.position.set(bx, 0.12, bz);
-            heatmapGroup.add(halo);
-          }
+        // Spread deterministic coordinates across the 22-yard strip for a realistic density cloud
+        const heatPts = pBalls.slice(-180).map((pb) => {
+          const tr = buildDeliveryTrajectory(pb);
+          const xSpread = pb.extraType === 'wd' ? tr.bounce.x : ((((pb.seq * 37) % 100) / 100) - 0.5) * 2.15;
+          const zJitter = ((((pb.seq * 23) % 100) / 100) - 0.5) * 1.15;
+          const bx = Math.max(-1.42, Math.min(1.42, xSpread));
+          const bz = Math.max(0.8, Math.min(9.1, tr.bounce.z + zJitter));
+          const weight = pb.wicket ? 1.85 : pb.runs >= 4 ? 1.55 : 1.0;
+          return { x: bx, z: bz, weight, wicket: pb.wicket };
+        });
+
+        // Paint smooth thermal Gaussian heatmap canvas directly onto the 22-yard pitch
+        const heatTex = createPitchDensityTexture(heatPts);
+        const heatPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.2, 22.4),
+          new THREE.MeshBasicMaterial({ map: heatTex, transparent: true, depthWrite: false }),
+        );
+        heatPlane.rotation.x = -Math.PI / 2;
+        heatPlane.position.y = 0.045;
+        heatmapGroup.add(heatPlane);
+
+        // Crisp flat ground-painted zone labels (spaced wide along Z — zero overlap from any angle!)
+        const zoneDecals: Array<{ label: string; z: number; xOffset: number }> = [
+          { label: 'SHORT', z: 1.6, xOffset: -3.2 },
+          { label: 'GOOD', z: 4.1, xOffset: 3.2 },
+          { label: 'FULL', z: 5.5, xOffset: -3.2 },
+          { label: 'YORKER', z: 8.1, xOffset: 3.2 },
+        ];
+        for (const d of zoneDecals) {
+          const decalTex = createGroundLabelTexture(d.label);
+          const decal = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.9, 0.72),
+            new THREE.MeshBasicMaterial({ map: decalTex, transparent: true, depthWrite: false }),
+          );
+          decal.rotation.x = -Math.PI / 2;
+          decal.rotation.z = Math.PI; // oriented readable from Bowler view
+          decal.position.set(d.xOffset, 0.05, d.z);
+          heatmapGroup.add(decal);
+        }
+
+        // Sharp pinpoint markers ONLY for wickets so they stand out cleanly above the density glow
+        for (const pt of heatPts) {
+          if (!pt.wicket) continue;
+          const pin = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.18, 0.08, 14),
+            new THREE.MeshBasicMaterial({ color: '#1C1E21' }),
+          );
+          pin.position.set(pt.x, 0.10, pt.z);
+          heatmapGroup.add(pin);
+          const halo = new THREE.Mesh(
+            new THREE.RingGeometry(0.21, 0.31, 16),
+            new THREE.MeshBasicMaterial({ color: '#F7F3EB', side: THREE.DoubleSide }),
+          );
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.set(pt.x, 0.12, pt.z);
+          heatmapGroup.add(halo);
         }
       }
 

@@ -237,7 +237,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
 
   const activeTrajectory = activeBall ? buildDeliveryTrajectory(activeBall) : null;
 
-  // Tie live EN/HI commentator voice straight into the 3D chyron!
+  // Tie live EN/HI commentator duo straight into the 3D chyron!
   const commLang: CommentaryLang = (() => {
     try {
       return window.localStorage.getItem('krikbuzz_comm_lang') === 'hi' ? 'hi' : 'en';
@@ -498,18 +498,18 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
               {opt.label}
             </button>
           ))}
-          <span className="inline-flex items-center gap-2.5 text-[10px] text-taupe ml-1 font-semibold">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-terracotta inline-block" />
-              4/6
+          <span className="inline-flex items-center gap-2 text-[10px] text-taupe ml-1 font-semibold">
+            <span className="inline-flex items-center gap-1.5">
+              <span>Low</span>
+              <span
+                className="w-20 h-2.5 rounded-full border border-sandstone/80 inline-block"
+                style={{ background: 'linear-gradient(90deg, #2E6F40 0%, #F59E0B 40%, #E05A2B 75%, #B91C1C 100%)' }}
+              />
+              <span>High</span>
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 ml-1">
               <span className="w-2.5 h-2.5 rounded-full bg-charcoal border border-parchment inline-block" />
               Wicket
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-pitch inline-block" />
-              Dot/1–3
             </span>
           </span>
         </div>
