@@ -571,24 +571,27 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       }
     };
 
-    const drawArc = (hb: BallEvent, overrideColor?: string, alpha = 0.72, showDot = true) => {
+    const drawArc = (hb: BallEvent, overrideColor?: string, alpha = 0.85, showDot = true) => {
       const tr = buildDeliveryTrajectory(hb);
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 22; i += 1) {
-        pts.push(sampleQuad(tr.contact, tr.shotApex, tr.shotEnd, i / 22));
-      }
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(tr.contact.x, tr.contact.y, tr.contact.z),
+        new THREE.Vector3(tr.shotApex.x, tr.shotApex.y, tr.shotApex.z),
+        new THREE.Vector3(tr.shotEnd.x, tr.shotEnd.y, tr.shotEnd.z),
+      );
       const color = overrideColor ?? tr.colorHex;
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: alpha });
-      bgGroup.add(new THREE.Line(geo, mat));
+      const radius =
+        hb.runs >= 6 ? 0.16 : hb.runs === 4 ? 0.12 : hb.runs === 3 ? 0.10 : hb.runs === 2 ? 0.08 : 0.06;
+      const geo = new THREE.TubeGeometry(curve, 22, radius, 6, false);
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: alpha });
+      bgGroup.add(new THREE.Mesh(geo, mat));
 
-      if (showDot && (hb.runs >= 4 || overrideColor)) {
-        const dotR = hb.runs >= 6 ? 0.54 : hb.runs === 4 ? 0.42 : 0.30;
+      if (showDot) {
+        const dotR = hb.runs >= 6 ? 0.56 : hb.runs === 4 ? 0.44 : hb.runs === 3 ? 0.34 : hb.runs === 2 ? 0.28 : 0.22;
         const dot = new THREE.Mesh(
           new THREE.SphereGeometry(dotR, 10, 10),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: Math.min(0.95, alpha + 0.14) }),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: Math.min(0.98, alpha + 0.1) }),
         );
-        dot.position.set(tr.shotEnd.x, Math.max(0.2, tr.shotEnd.y), tr.shotEnd.z);
+        dot.position.set(tr.shotEnd.x, Math.max(0.22, tr.shotEnd.y), tr.shotEnd.z);
         bgGroup.add(dot);
       }
     };
@@ -624,8 +627,8 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
 
         for (const hb of hist) {
           const baseAlpha =
-            hb.runs >= 6 ? 0.85 : hb.runs === 4 ? 0.70 : hb.runs === 3 ? 0.62 : hb.runs === 2 ? 0.50 : 0.38;
-          drawArc(hb, undefined, s.runFilter !== 'all' ? Math.min(0.95, baseAlpha + 0.16) : baseAlpha, hb.runs >= 4 || s.runFilter !== 'all');
+            hb.runs >= 6 ? 0.92 : hb.runs === 4 ? 0.86 : hb.runs === 3 ? 0.84 : hb.runs === 2 ? 0.80 : 0.72;
+          drawArc(hb, undefined, s.runFilter !== 'all' ? Math.min(0.98, baseAlpha + 0.08) : baseAlpha, true);
         }
       }
 

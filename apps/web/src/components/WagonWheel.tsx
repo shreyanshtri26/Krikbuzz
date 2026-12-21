@@ -15,7 +15,7 @@ import {
   PieChart,
 } from 'lucide-react';
 import type { BallEvent } from '../types';
-import { buildDeliveryTrajectory } from '../utils/trajectory';
+import { buildDeliveryTrajectory, colorForRunOutcome, RUN_TYPE_COLORS } from '../utils/trajectory';
 import { getStyledCommentary, type CommentaryLang } from '../utils/commentaryStyles';
 import {
   computeEightZoneStats,
@@ -396,13 +396,13 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Filter shot lines by runs">
           {(
             [
-              { id: 'all', label: 'All', count: counts.all, accent: false },
-              { id: 6, label: '6s', count: counts[6], accent: true },
-              { id: 4, label: '4s', count: counts[4], accent: true },
-              { id: 3, label: '3s', count: counts[3], accent: false },
-              { id: 2, label: '2s', count: counts[2], accent: false },
-              { id: 1, label: '1s', count: counts[1], accent: false },
-            ] as Array<{ id: RunFilter; label: string; count: number; accent: boolean }>
+              { id: 'all', label: 'All', count: counts.all, swatch: undefined },
+              { id: 6, label: '6s', count: counts[6], swatch: RUN_TYPE_COLORS[6] },
+              { id: 4, label: '4s', count: counts[4], swatch: RUN_TYPE_COLORS[4] },
+              { id: 3, label: '3s', count: counts[3], swatch: RUN_TYPE_COLORS[3] },
+              { id: 2, label: '2s', count: counts[2], swatch: RUN_TYPE_COLORS[2] },
+              { id: 1, label: '1s', count: counts[1], swatch: RUN_TYPE_COLORS[1] },
+            ] as Array<{ id: RunFilter; label: string; count: number; swatch?: string }>
           ).map((pill) => {
             const active = runFilter === pill.id;
             return (
@@ -413,16 +413,27 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
                   setRunFilter(pill.id);
                   setReplayNonce((n) => n + 1);
                 }}
-                className={`flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                style={
+                  active && pill.swatch
+                    ? {
+                        backgroundColor: pill.id === 1 ? '#1C1E21' : pill.swatch,
+                        borderColor: pill.id === 1 ? '#1C1E21' : pill.swatch,
+                        color: '#FFFFFF',
+                      }
+                    : undefined
+                }
+                className={`flex-shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
                   active
-                    ? pill.accent
-                      ? 'bg-terracotta text-white border-terracotta'
-                      : 'bg-charcoal text-parchment border-charcoal'
-                    : pill.accent
-                      ? 'bg-parchment text-terracotta border-terracotta/40 hover:border-terracotta'
-                      : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
+                    ? 'bg-charcoal text-parchment border-charcoal'
+                    : 'bg-parchment text-charcoal border-sandstone hover:border-terracotta/60'
                 }`}
               >
+                {pill.swatch && (
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0 border border-charcoal/25"
+                    style={{ backgroundColor: pill.swatch }}
+                  />
+                )}
                 <span>{pill.label}</span>
                 <span className={`font-mono text-[10px] tabular-nums ${active ? 'opacity-90' : 'text-taupe'}`}>
                   {pill.count}
@@ -718,6 +729,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
             const x2 = 130 + Math.cos(rad) * radius;
             const y2 = 130 + Math.sin(rad) * radius;
             const isBoundary = b.runs >= 4;
+            const strokeColor = b.runs === 1 ? '#6B635B' : colorForRunOutcome(b.runs, b.wicket);
             return (
               <g key={b.seq}>
                 <line
@@ -725,11 +737,18 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
                   y1="130"
                   x2={x2}
                   y2={y2}
-                  stroke={isBoundary ? '#E05A2B' : '#2E6F40'}
-                  strokeWidth={b.runs >= 6 ? 2.6 : b.runs === 4 ? 2 : 1.3}
-                  strokeOpacity={isBoundary ? 0.92 : 0.65}
+                  stroke={strokeColor}
+                  strokeWidth={b.runs >= 6 ? 2.8 : b.runs === 4 ? 2.2 : b.runs === 3 ? 1.8 : 1.4}
+                  strokeOpacity={isBoundary ? 0.94 : 0.78}
                 />
-                {isBoundary && <circle cx={x2} cy={y2} r={b.runs >= 6 ? 4.2 : 3.2} fill="#E05A2B" stroke="#F7F3EB" strokeWidth="1" />}
+                <circle
+                  cx={x2}
+                  cy={y2}
+                  r={b.runs >= 6 ? 4.4 : b.runs === 4 ? 3.5 : 2.3}
+                  fill={strokeColor}
+                  stroke="#F7F3EB"
+                  strokeWidth="0.9"
+                />
               </g>
             );
           })
@@ -987,11 +1006,26 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
               Wagon Wheel · {mode === '3d' ? '3D Live Replay' : '2D Turf Map'}
             </h2>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono mt-0.5">
-              <span className="text-terracotta font-bold">6s: {counts[6]}</span>
-              <span className="text-terracotta font-bold">4s: {counts[4]}</span>
-              <span className="text-pitch font-semibold">3s: {counts[3]}</span>
-              <span className="text-pitch font-semibold">2s: {counts[2]}</span>
-              <span className="text-pitch font-semibold">1s: {counts[1]}</span>
+              <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[6] }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[6] }} />
+                6s: {counts[6]}
+              </span>
+              <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[4] }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[4] }} />
+                4s: {counts[4]}
+              </span>
+              <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[3] }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[3] }} />
+                3s: {counts[3]}
+              </span>
+              <span className="inline-flex items-center gap-1 font-bold" style={{ color: RUN_TYPE_COLORS[2] }}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: RUN_TYPE_COLORS[2] }} />
+                2s: {counts[2]}
+              </span>
+              <span className="inline-flex items-center gap-1 font-semibold text-charcoal">
+                <span className="w-2 h-2 rounded-full border border-charcoal/40" style={{ backgroundColor: RUN_TYPE_COLORS[1] }} />
+                1s: {counts[1]}
+              </span>
               <span className="text-taupe">· {counts.all} shots</span>
             </div>
           </div>
