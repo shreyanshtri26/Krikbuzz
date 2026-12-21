@@ -70,6 +70,9 @@ const LENGTH_OPTIONS: Array<{ id: PitchLengthBucket; label: string }> = [
   { id: 'short', label: 'Short' },
 ];
 
+const PLAYBACK_SPEEDS = [0.5, 1, 1.25, 1.5, 1.75, 2] as const;
+const BASE_INNINGS_STEP_MS = 650; // comfortable 0.65s per ball at 1x speed
+
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 2.5;
 const STEP_ZOOM = 0.25;
@@ -95,7 +98,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
   const [pitchFilter, setPitchFilter] = useState<PitchLengthBucket>('all');
   const [showCumulative, setShowCumulative] = useState(true);
   const [showZoneRing, setShowZoneRing] = useState(true);
-  const [slowMo, setSlowMo] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
 
   // Players & Compare lens selections
   const { batters, bowlers, innings } = useMemo(() => extractUniquePlayers(balls), [balls]);
@@ -135,10 +138,10 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
     canvasRef.current = c;
   }, []);
 
-  // Auto-advance time-lapse scrubber when Play Innings is active
+  // Auto-advance time-lapse scrubber at a comfortable pace scaled by playbackSpeed
   useEffect(() => {
     if (!playingInnings || balls.length === 0) return;
-    const stepMs = slowMo ? 420 : 210;
+    const stepMs = Math.round(BASE_INNINGS_STEP_MS / playbackSpeed);
     const timer = setInterval(() => {
       setScrubIndex((prev) => {
         const next = (prev ?? 0) + 1;
@@ -150,7 +153,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
       });
     }, stepMs);
     return () => clearInterval(timer);
-  }, [playingInnings, balls.length, slowMo]);
+  }, [playingInnings, balls.length, playbackSpeed]);
 
   // Slice balls up to scrub cursor if user is playing/scrubbing innings
   const timeSlicedBalls = useMemo(
@@ -363,19 +366,25 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
           <PieChart className="w-3 h-3" />
           Zones
         </button>
-        <button
-          type="button"
-          onClick={() => setSlowMo((v) => !v)}
-          data-testid="wagon-slowmo"
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-            slowMo
-              ? 'bg-charcoal text-parchment border-charcoal'
-              : 'bg-parchment text-taupe border-sandstone hover:text-charcoal'
-          }`}
+        <label
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-parchment border-sandstone text-[10px] font-bold text-charcoal"
+          title="Replay & Play Innings speed"
         >
-          <Gauge className="w-3 h-3" />
-          0.5×
-        </button>
+          <Gauge className="w-3 h-3 text-terracotta" />
+          <select
+            data-testid="wagon-slowmo"
+            aria-label="Playback speed"
+            value={playbackSpeed}
+            onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+            className="bg-transparent font-mono font-bold text-[10px] text-charcoal focus:outline-none cursor-pointer"
+          >
+            {PLAYBACK_SPEEDS.map((sp) => (
+              <option key={sp} value={sp}>
+                {sp}×
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
           onClick={handleShare}
@@ -777,7 +786,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
           pitchFilter={pitchFilter}
           showCumulative={showCumulative}
           showZoneRing={showZoneRing}
-          slowMo={slowMo}
+          playbackSpeed={playbackSpeed}
           replayNonce={replayNonce}
           onCanvasReady={handleCanvasReady}
           className={`h-full ${rounded ? 'rounded-xl border border-sandstone/80' : 'rounded-none border-0'}`}
