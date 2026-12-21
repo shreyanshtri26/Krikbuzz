@@ -8,7 +8,19 @@ import { getBallsSince, formatBallWire, getMatchById } from '../infra/repos/ball
 import { applyBall, initialScoreState, type ScoreSnapshot } from '../domain/scoreboard.js';
 import { overOf, ballInOverOf, type ExtraType } from '../domain/overs.js';
 
-const BATTERS = ['R. Sharma', 'V. Kohli', 'S. Gill', 'S. Yadav', 'H. Pandya', 'R. Jadeja', 'K.L. Rahul'];
+const BATTERS = [
+  'R. Sharma',
+  'S. Gill',
+  'V. Kohli',
+  'S. Yadav',
+  'H. Pandya',
+  'R. Jadeja',
+  'K.L. Rahul',
+  'J. Bumrah',
+  'M. Siraj',
+  'K. Yadav',
+  'A. Singh',
+];
 const BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
 const SHOT_ZONES = ['cover', 'extra-cover', 'mid-off', 'mid-on', 'mid-wicket', 'long-on', 'long-off', 'deep-square', 'fine-leg', 'third-man', 'point'];
 const DISMISSALS = ['c Inglis b', 'b', 'lbw b', 'c Maxwell b', 'c Head b'];
@@ -17,7 +29,12 @@ function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function generateDelivery(score: ScoreSnapshot, innings: number, legalBallsBefore: number) {
+function generateDelivery(
+  score: ScoreSnapshot,
+  innings: number,
+  legalBallsBefore: number,
+  dismissedSet: Set<string>,
+) {
   const roll = Math.random();
   let runsBat = 0;
   let extras = 0;
@@ -25,10 +42,16 @@ function generateDelivery(score: ScoreSnapshot, innings: number, legalBallsBefor
   let isWicket = false;
   let dismissal: string | null = null;
 
-  const batter = BATTERS[(score.wickets + (legalBallsBefore % 2)) % BATTERS.length];
+  // Select batting pair strictly from batters NOT yet dismissed in this innings
+  const activeBatters = BATTERS.filter((b) => !dismissedSet.has(b));
+  const strikerPool = activeBatters.slice(0, 2);
+  const batter =
+    strikerPool.length > 0
+      ? strikerPool[legalBallsBefore % strikerPool.length]
+      : BATTERS[BATTERS.length - 1];
   const bowler = BOWLERS[Math.floor(legalBallsBefore / 6) % BOWLERS.length];
 
-  if (roll < 0.06) {
+  if (roll < 0.06 && activeBatters.length > 0) {
     isWicket = true;
     dismissal = `${pickRandom(DISMISSALS)} ${bowler}`;
   } else if (roll < 0.11) {
@@ -114,7 +137,19 @@ export async function simulateOneBall(matchId: string) {
       }
     }
 
-    const delivery = generateDelivery(workingScore, innings, workingScore.legalBalls);
+    const dismissedRes = await client.query<{ batter: string }>(
+      `SELECT DISTINCT batter FROM balls
+       WHERE match_id = $1 AND innings = $2 AND is_wicket = true`,
+      [matchId, innings],
+    );
+    const dismissedSet = new Set(dismissedRes.rows.map((r) => r.batter));
+
+    const delivery = generateDelivery(
+      workingScore,
+      innings,
+      workingScore.legalBalls,
+      dismissedSet,
+    );
     const nextScore = applyBall(workingScore, {
       innings: delivery.innings,
       runsBat: delivery.runsBat,
