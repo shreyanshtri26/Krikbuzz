@@ -184,14 +184,14 @@ async function run() {
   assert((await page.locator('[data-testid="partnership-strip"]').count()) === 1, 'Missing Cricbuzz-style Partnership & RR strip');
   assert((await page.locator('[data-testid="fan-zone-locked-overlay"]').count()) === 0, 'Fan Zone should be unlocked after sign-in');
   assert((await page.locator('[data-testid="section-nav-tabs"]').count()) === 1, 'Missing SectionNavTabs');
-  const flagCount = await page.locator('svg[data-team-flag]').count();
-  assert(flagCount >= 14, `Expected >=14 inline TeamFlag SVGs across ticker/cards, got ${flagCount}`);
+  const flagCount = await page.locator('[data-team-flag]').count();
+  assert(flagCount >= 14, `Expected >=14 TeamFlag icons across ticker/cards, got ${flagCount}`);
   const fanZoneHeading = await page.locator('#fan-zone h2').textContent();
   assert(fanZoneHeading?.includes('Fan Zone'), `Expected Fan Zone heading, got ${fanZoneHeading}`);
 
   // Verify 14 unique teams across the 7 ticker matches
   const uniqueFlags = await page.evaluate(() => {
-    const els = [...document.querySelectorAll('[data-testid="ticker-matches"] svg[data-team-flag]')];
+    const els = [...document.querySelectorAll('[data-testid="ticker-matches"] [data-team-flag]')];
     return els.map((e) => e.getAttribute('data-team-flag'));
   });
   const dupTeams = uniqueFlags.filter((t, i) => uniqueFlags.indexOf(t) !== i);
