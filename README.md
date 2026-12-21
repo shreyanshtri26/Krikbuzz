@@ -225,17 +225,17 @@ docker compose --profile scale up -d pgbouncer
 
 Signup (`POST /api/auth/signup`) always creates a `fan`. Admin role is re-read from Postgres on admin routes.
 
-## Seeded Matches (14 Distinct Teams)
+## Seeded Matches (7 Live Fixtures · Dec 22 - Jan 21 Tours)
 
-| ID | Match | Format | Venue | Session |
-|---|---|---|---|---|
-| `demo` | India vs Australia | T20 | Wankhede Stadium, Mumbai | Live (always-on loop) |
-| `wi-sl-t20` | West Indies vs Sri Lanka | T20 | Kensington Oval, Bridgetown | Live (dual innings) |
-| `nz-pak-test` | New Zealand vs Pakistan | TEST | Basin Reserve, Wellington | Live (dual innings) |
-| `eng-sa-test` | England vs South Africa | TEST | Lord's Cricket Ground, London | Live (`TEA BREAK`) |
-| `ban-afg-odi` | Bangladesh vs Afghanistan | ODI | ZACS, Chattogram | Live (dual innings) |
-| `ire-zim-odi` | Ireland vs Zimbabwe | ODI | Malahide Cricket Club, Dublin | Live |
-| `sco-ned-odi` | Scotland vs Netherlands | ODI | The Grange, Edinburgh | Live |
+| ID | Match | Format | Series & Schedule | Venue | Session |
+|---|---|---|---|---|---|
+| `demo` | India vs Australia | T20 | Super Series T20 - 3rd Match | Wankhede Stadium, Mumbai | Live (always-on loop) |
+| `ind-sa-t20` | India W vs South Africa W | T20 | India W in SA · 1st T20I (Dec 22, 5:30 PM IST) | Kingsmead, Durban | Live (dual innings) |
+| `nz-aus-test` | New Zealand vs Australia | TEST | NZ in Australia · 3rd Test (Dec 26, 5:00 AM IST) | Melbourne Cricket Ground (MCG) | Live (dual innings) |
+| `eng-sa-test` | England vs South Africa | TEST | ENG in SA · Boxing Day 2nd Test (Dec 26, 1:30 PM IST) | SuperSport Park, Centurion | Live (`TEA BREAK`) |
+| `sl-nz-odi` | Sri Lanka vs New Zealand | ODI | Sri Lanka in New Zealand · 1st ODI (Jan 16) | Eden Park, Auckland | Live (dual innings) |
+| `ban-afg-odi` | Bangladesh vs Afghanistan | ODI | Crescent Trophy - 2nd ODI | ZACS, Chattogram | Live (dual innings) |
+| `ire-zim-odi` | Ireland vs Zimbabwe | ODI | Emerald Cup - 1st ODI | Malahide Cricket Club, Dublin | Live |
 
 ---
 

@@ -38,27 +38,22 @@ describe('100k scale helpers & metrics', () => {
     );
   });
 
-  it('provides strictly unique players across all 7 matches (14 distinct teams)', () => {
+  it('provides duplicate-free authentic squads across all 7 Dec-Jan international matches', () => {
     const matchIds = Object.keys(MATCH_LINEUPS);
     expect(matchIds).toHaveLength(7);
 
-    const seenPlayers = new Map<string, string>();
     for (const id of matchIds) {
       const lineup = getLineupsForMatch(id);
-      const uniqueInMatch = new Set([...lineup.teamA, ...lineup.teamB]);
-      for (const player of uniqueInMatch) {
-        expect(
-          seenPlayers.has(player),
-          `Player ${player} duplicated between ${seenPlayers.get(player)} and ${id}`,
-        ).toBe(false);
-        seenPlayers.set(player, id);
-      }
+      const combined = [...lineup.teamA, ...lineup.teamB];
+      expect(new Set(combined).size, `Duplicate player inside match ${id}`).toBe(combined.length);
     }
 
-    expect(getLineupsForMatch('nz-pak-test').teamB).toContain('B. Azam');
-    expect(getLineupsForMatch('nz-pak-test').teamB).not.toContain('S. Gill');
+    expect(getLineupsForMatch('ind-sa-t20').teamA).toContain('S. Mandhana');
+    expect(getLineupsForMatch('ind-sa-t20').teamB).toContain('L. Wolvaardt');
+    expect(getLineupsForMatch('nz-aus-test').teamB).toContain('S. Smith');
+    expect(getLineupsForMatch('eng-sa-test').teamA).toContain('J. Root');
+    expect(getLineupsForMatch('sl-nz-odi').teamA).toContain('W. Hasaranga');
     expect(getLineupsForMatch('ban-afg-odi').teamB).toContain('R. Khan');
     expect(getLineupsForMatch('ire-zim-odi').teamA).toContain('P. Stirling');
-    expect(getLineupsForMatch('sco-ned-odi').teamB).toContain('S. Edwards');
   });
 });
