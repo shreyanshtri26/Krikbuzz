@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, TrendingUp } from 'lucide-react';
 import type { BallEvent, MatchSummary } from '../types';
-import { buildMatchChartData, type OverBucketPoint } from '../utils/chartData';
+import { buildMatchChartData, formatCricketOverBall, type OverBucketPoint } from '../utils/chartData';
 import { TeamFlag } from './TeamFlag';
 
 interface MatchChartsProps {
@@ -104,7 +104,7 @@ const ChartHoverTooltip: React.FC<HoverTooltipProps> = ({
           </div>
           {hoveredInn1.wicketDetails.map((w, idx) => (
             <div key={`tt1-${idx}`} className="text-[10px] text-terracotta font-semibold leading-tight">
-              ● W {w.over}.{w.ball}: {w.batter} ({w.dismissal})
+              ● W {formatCricketOverBall(w.over, w.ball)}: {w.batter} ({w.dismissal})
             </div>
           ))}
         </div>
@@ -122,7 +122,7 @@ const ChartHoverTooltip: React.FC<HoverTooltipProps> = ({
           </div>
           {hoveredInn2.wicketDetails.map((w, idx) => (
             <div key={`tt2-${idx}`} className="text-[10px] text-charcoal font-semibold leading-tight">
-              ● W {w.over}.{w.ball}: {w.batter} ({w.dismissal})
+              ● W {formatCricketOverBall(w.over, w.ball)}: {w.batter} ({w.dismissal})
             </div>
           ))}
         </div>

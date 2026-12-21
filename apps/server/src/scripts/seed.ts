@@ -58,16 +58,21 @@ function buildRealisticBalls(opts: {
   bowlers: string[];
   keeper: string;
   format: 'T20' | 'ODI' | 'TEST';
+  maxTargetRuns?: number;
+  forceAllOut?: boolean;
 }): SeedBall[] {
   const rng = seededRng(opts.seed);
   const out: SeedBall[] = [];
   const dismissed = new Set<string>();
   const dismissalKinds = [`c ${opts.keeper} b`, 'b', 'lbw b', 'c mid-off b', 'c deep square b'];
 
-  const wicketProb = opts.format === 'TEST' ? 0.048 : opts.format === 'ODI' ? 0.055 : 0.068;
-  const dotProb = opts.format === 'TEST' ? 0.54 : opts.format === 'ODI' ? 0.34 : 0.24;
-  const sixProb = opts.format === 'TEST' ? 0.03 : opts.format === 'ODI' ? 0.08 : 0.14;
-  const fourProb = opts.format === 'TEST' ? 0.14 : opts.format === 'ODI' ? 0.18 : 0.22;
+  // Authentic international cricket scoring & wicket rates per format:
+  // T20 ~8.0-9.2 RR (160-185 in 20 ov) | ODI ~5.4-6.2 RR (270-310 in 50 ov) | TEST ~3.0-3.8 RR
+  const wicketProb = opts.format === 'TEST' ? 0.032 : opts.format === 'ODI' ? 0.025 : 0.042;
+  const dotProb = opts.format === 'TEST' ? 0.62 : opts.format === 'ODI' ? 0.44 : 0.30;
+  const sixProb = opts.format === 'TEST' ? 0.008 : opts.format === 'ODI' ? 0.028 : 0.06;
+  const fourProb = opts.format === 'TEST' ? 0.062 : opts.format === 'ODI' ? 0.095 : 0.13;
+  let totalRuns = 0;
 
   let strikeIdx = 0;
   for (let overNo = 1; overNo <= opts.oversCount; overNo += 1) {
@@ -75,13 +80,16 @@ function buildRealisticBalls(opts: {
     let legal = 0;
 
     while (legal < 6) {
+      if (opts.maxTargetRuns !== undefined && totalRuns >= opts.maxTargetRuns) {
+        return out;
+      }
       const alive = opts.batters.filter((b) => !dismissed.has(b));
       if (alive.length < 2) return out;
       const batter = alive[strikeIdx % 2];
       const r = rng();
       const zone = SHOT_ZONES[Math.floor(rng() * SHOT_ZONES.length)];
 
-      if (r < 0.045) {
+      if (r < 0.03) {
         out.push({
           innings: opts.innings,
           overNo,
@@ -96,11 +104,16 @@ function buildRealisticBalls(opts: {
           dismissal: null,
           shotZone: 'wide',
         });
+        totalRuns += 1;
         continue;
       }
 
       legal += 1;
-      if (r < 0.045 + wicketProb && alive.length > 2) {
+      const ballsLeftInInnings = (opts.oversCount - overNo) * 6 + (6 - legal);
+      const remainingWicketsNeeded = alive.length - 1;
+      const mustTakeWicket = Boolean(opts.forceAllOut && ballsLeftInInnings < remainingWicketsNeeded);
+
+      if (mustTakeWicket || (r < 0.03 + wicketProb && alive.length > 2)) {
         const d = `${dismissalKinds[Math.floor(rng() * dismissalKinds.length)]} ${bowler}`;
         dismissed.add(batter);
         out.push({
@@ -125,9 +138,10 @@ function buildRealisticBalls(opts: {
       if (roll2 < dotProb) runsBat = 0;
       else if (roll2 < dotProb + sixProb) runsBat = 6;
       else if (roll2 < dotProb + sixProb + fourProb) runsBat = 4;
-      else if (roll2 < 0.88) runsBat = 1;
+      else if (roll2 < 0.90) runsBat = 1;
       else runsBat = 2;
 
+      totalRuns += runsBat;
       out.push({
         innings: opts.innings,
         overNo,
@@ -488,32 +502,35 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 2) T20: West Indies vs Sri Lanka (DUAL-INNINGS seeded so Worm graph compares both!)
+  // 2) T20: West Indies vs Sri Lanka (full 20.0 ov Innings 1 + live chase strictly below target!)
   const wiSl = getLineupsForMatch('wi-sl-t20');
+  const wiSlInn1 = buildRealisticBalls({
+    seed: 202,
+    innings: 1,
+    oversCount: 20,
+    batters: wiSl.teamA,
+    bowlers: wiSl.teamBBowlers,
+    keeper: wiSl.keeperB,
+    format: 'T20',
+  });
+  const wiSlInn1Runs = wiSlInn1.reduce((acc, b) => acc + b.runsBat + b.extras, 0);
   await seedMatchData({
     matchId: 'wi-sl-t20',
     balls: [
-      ...buildRealisticBalls({
-        seed: 202,
-        innings: 1,
-        oversCount: 10,
-        batters: wiSl.teamA,
-        bowlers: wiSl.teamBBowlers,
-        keeper: wiSl.keeperB,
-        format: 'T20',
-      }),
+      ...wiSlInn1,
       ...buildRealisticBalls({
         seed: 203,
         innings: 2,
-        oversCount: 7,
+        oversCount: 11,
         batters: wiSl.teamB,
         bowlers: wiSl.teamABowlers,
         keeper: wiSl.keeperA,
         format: 'T20',
+        maxTargetRuns: wiSlInn1Runs + 1,
       }),
     ],
     openInnings: 2,
-    openOverNo: 8,
+    openOverNo: 12,
     leaderboard: [
       { userId: vikramId, points: 33 },
       { userId: rheaId, points: 26 },
@@ -528,7 +545,7 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 3) TEST: New Zealand vs Pakistan (authentic NZ & PAK squads, Day 3 live!)
+  // 3) TEST: New Zealand vs Pakistan (Innings 1 realistically ALL OUT 10 wkts, Day 3 live chase!)
   const nzPak = getLineupsForMatch('nz-pak-test');
   await seedMatchData({
     matchId: 'nz-pak-test',
@@ -536,16 +553,17 @@ async function seed(): Promise<void> {
       ...buildRealisticBalls({
         seed: 303,
         innings: 1,
-        oversCount: 14,
+        oversCount: 42,
         batters: nzPak.teamA,
         bowlers: nzPak.teamBBowlers,
         keeper: nzPak.keeperB,
         format: 'TEST',
+        forceAllOut: true,
       }),
       ...buildRealisticBalls({
         seed: 304,
         innings: 2,
-        oversCount: 10,
+        oversCount: 14,
         batters: nzPak.teamB,
         bowlers: nzPak.teamABowlers,
         keeper: nzPak.keeperA,
@@ -553,7 +571,7 @@ async function seed(): Promise<void> {
       }),
     ],
     openInnings: 2,
-    openOverNo: 11,
+    openOverNo: 15,
     leaderboard: [
       { userId: meeraId, points: 30 },
       { userId: rheaId, points: 23 },
@@ -568,21 +586,21 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 4) TEST: England vs South Africa (TEA BREAK — showcases Combo Bar + Line + TEA BREAK band!)
+  // 4) TEST: England vs South Africa (TEA BREAK — realistic Test session tempo!)
   const engSa = getLineupsForMatch('eng-sa-test');
   await seedMatchData({
     matchId: 'eng-sa-test',
     balls: buildRealisticBalls({
       seed: 404,
       innings: 1,
-      oversCount: 15,
+      oversCount: 36,
       batters: engSa.teamA,
       bowlers: engSa.teamBBowlers,
       keeper: engSa.keeperB,
       format: 'TEST',
     }),
     openInnings: 1,
-    openOverNo: 16,
+    openOverNo: 37,
     leaderboard: [
       { userId: ananyaId, points: 42 },
       { userId: meeraId, points: 32 },
@@ -597,32 +615,35 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 5) ODI: Bangladesh vs Afghanistan (DUAL-INNINGS seeded!)
+  // 5) ODI: Bangladesh vs Afghanistan (full 50.0 ov Innings 1 + live chase strictly below target!)
   const banAfg = getLineupsForMatch('ban-afg-odi');
+  const banAfgInn1 = buildRealisticBalls({
+    seed: 505,
+    innings: 1,
+    oversCount: 50,
+    batters: banAfg.teamA,
+    bowlers: banAfg.teamBBowlers,
+    keeper: banAfg.keeperB,
+    format: 'ODI',
+  });
+  const banAfgInn1Runs = banAfgInn1.reduce((acc, b) => acc + b.runsBat + b.extras, 0);
   await seedMatchData({
     matchId: 'ban-afg-odi',
     balls: [
-      ...buildRealisticBalls({
-        seed: 505,
-        innings: 1,
-        oversCount: 12,
-        batters: banAfg.teamA,
-        bowlers: banAfg.teamBBowlers,
-        keeper: banAfg.keeperB,
-        format: 'ODI',
-      }),
+      ...banAfgInn1,
       ...buildRealisticBalls({
         seed: 506,
         innings: 2,
-        oversCount: 8,
+        oversCount: 14,
         batters: banAfg.teamB,
         bowlers: banAfg.teamABowlers,
         keeper: banAfg.keeperA,
         format: 'ODI',
+        maxTargetRuns: banAfgInn1Runs + 1,
       }),
     ],
     openInnings: 2,
-    openOverNo: 9,
+    openOverNo: 15,
     leaderboard: [
       { userId: rheaId, points: 39 },
       { userId: kabirId, points: 29 },

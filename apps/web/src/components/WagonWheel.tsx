@@ -25,6 +25,7 @@ import {
   type WagonLens,
 } from '../utils/wagonAnalytics';
 import { downloadShotCardPng } from '../utils/shareShotCard';
+import { formatCricketOverBall } from '../utils/chartData';
 import type { CameraPreset, RunFilter } from './WagonWheel3D';
 
 const LazyWagonWheel3D = React.lazy(() => import('./WagonWheel3D'));
@@ -828,7 +829,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-taupe">
                 <span>
-                  OVER {activeBall.over}.{activeBall.ball} · INN {activeBall.innings}
+                  OVER {formatCricketOverBall(activeBall.over, activeBall.ball)} · INN {activeBall.innings}
                 </span>
                 {activeCall && (
                   <span className="px-1.5 py-0.5 rounded bg-parchment border border-sandstone text-[9px] text-terracotta">
@@ -868,7 +869,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
             onClick={() => setShowChyron(true)}
             className="pointer-events-auto absolute left-3 bottom-3 px-2.5 py-1 rounded-full bg-sand/95 backdrop-blur border border-sandstone text-[10px] font-bold text-charcoal hover:border-terracotta hover:text-terracotta shadow-card transition-colors"
           >
-            Show call ({activeBall.over}.{activeBall.ball})
+            Show call ({formatCricketOverBall(activeBall.over, activeBall.ball)})
           </button>
         )
       )}

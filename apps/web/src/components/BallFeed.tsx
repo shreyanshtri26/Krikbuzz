@@ -6,6 +6,7 @@ import {
   outcomeLabelHi,
   type CommentaryLang,
 } from '../utils/commentaryStyles';
+import { formatCricketOverBall } from '../utils/chartData';
 
 interface BallFeedProps {
   balls: BallEvent[];
@@ -121,7 +122,7 @@ export const BallFeed: React.FC<BallFeedProps> = ({ balls }) => {
               >
                 <div className="flex flex-col items-center gap-1 flex-shrink-0 w-10">
                   <span className="font-mono text-[11px] font-semibold text-taupe tabular-nums">
-                    {b.over}.{b.ball}
+                    {formatCricketOverBall(b.over, b.ball)}
                   </span>
                   <span
                     className={`inline-flex items-center justify-center w-8 h-8 rounded-full border font-mono text-xs tabular-nums ${chip.cls}`}

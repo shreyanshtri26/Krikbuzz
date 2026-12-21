@@ -117,23 +117,24 @@ function generateDelivery(
       : batters[batters.length - 1];
   const bowler = bowlers[Math.floor(legalBallsBefore / 6) % bowlers.length];
 
-  if (roll < 0.06 && activeBatters.length > 0) {
+  // Authentic international scoring distribution (~8.3-9.2 RR in T20)
+  if (roll < 0.042 && activeBatters.length > 0) {
     isWicket = true;
     dismissal = `${pickRandom(dismissals)} ${bowler}`;
-  } else if (roll < 0.11) {
+  } else if (roll < 0.072) {
     extraType = 'wd';
     extras = 1;
-  } else if (roll < 0.14) {
+  } else if (roll < 0.082) {
     extraType = 'nb';
     extras = 1;
-    runsBat = Math.random() < 0.35 ? 4 : Math.random() < 0.5 ? 1 : 0;
-  } else if (roll < 0.34) {
+    runsBat = Math.random() < 0.2 ? 4 : Math.random() < 0.5 ? 1 : 0;
+  } else if (roll < 0.40) {
     runsBat = 0;
-  } else if (roll < 0.62) {
-    runsBat = 1;
   } else if (roll < 0.74) {
+    runsBat = 1;
+  } else if (roll < 0.84) {
     runsBat = 2;
-  } else if (roll < 0.90) {
+  } else if (roll < 0.95) {
     runsBat = 4;
   } else {
     runsBat = 6;
@@ -169,12 +170,13 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
   const result = await withTx(async (client) => {
     const matchRes = await client.query<{
       id: string;
+      format: 'TEST' | 'ODI' | 'T20';
       next_seq: number;
       score_snapshot: ScoreSnapshot | null;
       total_overs: number;
       status: string;
     }>(
-      `SELECT id, next_seq, score_snapshot, total_overs, status
+      `SELECT id, format, next_seq, score_snapshot, total_overs, status
        FROM matches WHERE id = $1 FOR UPDATE`,
       [matchId],
     );
@@ -205,11 +207,27 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
     let workingScore = currentScore;
     let didReset = false;
 
-    // Reset to next innings or loop demo forever when match completes
-    if (workingScore.legalBalls >= maxLegalBalls || workingScore.wickets >= 10) {
+    // Fetch Innings 1 total runs when in a limited-overs chase so we strictly enforce cricket target rules
+    let inn1Runs: number | null = null;
+    if (innings === 2 && match.format !== 'TEST') {
+      const inn1Res = await client.query<{ runs: number }>(
+        `SELECT COALESCE(SUM(runs_bat + extras), 0)::int AS runs
+         FROM balls
+         WHERE match_id = $1 AND innings = 1`,
+        [matchId],
+      );
+      inn1Runs = inn1Res.rows[0]?.runs ?? 0;
+    }
+
+    const alreadyChased =
+      innings === 2 && match.format !== 'TEST' && inn1Runs !== null && workingScore.runs > inn1Runs;
+
+    // Reset to next innings or loop demo forever when match completes (overs, all out, or target chased)
+    if (workingScore.legalBalls >= maxLegalBalls || workingScore.wickets >= 10 || alreadyChased) {
       if (innings === 1) {
         innings = 2;
         workingScore = initialScoreState(2);
+        inn1Runs = currentScore.runs;
       } else if (matchId === config.demoMatchId) {
         // Always-live demo match: loop to a fresh match while keeping `seq` strictly increasing forever!
         await client.query(`DELETE FROM balls WHERE match_id = $1`, [matchId]);
@@ -223,6 +241,7 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
         );
         innings = 1;
         workingScore = initialScoreState(1);
+        inn1Runs = null;
         didReset = true;
       } else {
         // Non-demo match complete; stop adding balls
@@ -281,13 +300,21 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
     );
 
     const ballRow = insertRes.rows[0];
-    const isInningsEnd = nextScore.legalBalls >= maxLegalBalls || nextScore.wickets >= 10;
+    const chasedTarget =
+      innings === 2 && match.format !== 'TEST' && inn1Runs !== null && nextScore.runs > inn1Runs;
+    const isInningsEnd =
+      nextScore.legalBalls >= maxLegalBalls || nextScore.wickets >= 10 || chasedTarget;
 
     await client.query(
       `UPDATE matches
        SET next_seq = $1, score_snapshot = $2, status = $3
        WHERE id = $4`,
-      [seq + 1, JSON.stringify(nextScore), isInningsEnd && innings === 2 ? 'completed' : 'live', matchId],
+      [
+        seq + 1,
+        JSON.stringify(nextScore),
+        isInningsEnd && innings === 2 && matchId !== config.demoMatchId ? 'completed' : 'live',
+        matchId,
+      ],
     );
 
     let overTransition: { over: number; status: 'open' | 'locked' | 'completed' } | null = null;
