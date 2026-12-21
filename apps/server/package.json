@@ -11,6 +11,7 @@
     "start:worker": "cross-env ROLE=worker node dist/src/main.js",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
+    "db:cleanup": "tsx src/scripts/cleanupTestData.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:load": "tsx test/load/ws-50-clients.ts",
