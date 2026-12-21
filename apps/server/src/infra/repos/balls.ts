@@ -13,6 +13,7 @@ export interface MatchRow {
   venue: string;
   total_overs: number;
   status: 'scheduled' | 'live' | 'completed';
+  session_note: string | null;
   next_seq: number;
   score_snapshot: ScoreSnapshot;
 }
@@ -40,7 +41,7 @@ export interface BallRow {
 export async function listMatches(db: Queryable = pool): Promise<MatchRow[]> {
   const res = await db.query<MatchRow>(
     `SELECT id, team_a, team_b, team_a_short, team_b_short, format, series, venue,
-            total_overs, status, next_seq, score_snapshot
+            total_overs, status, session_note, next_seq, score_snapshot
      FROM matches
      ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, id ASC`,
   );
@@ -50,7 +51,7 @@ export async function listMatches(db: Queryable = pool): Promise<MatchRow[]> {
 export async function getMatchById(matchId: string, db: Queryable = pool): Promise<MatchRow | null> {
   const res = await db.query<MatchRow>(
     `SELECT id, team_a, team_b, team_a_short, team_b_short, format, series, venue,
-            total_overs, status, next_seq, score_snapshot
+            total_overs, status, session_note, next_seq, score_snapshot
      FROM matches WHERE id = $1`,
     [matchId],
   );

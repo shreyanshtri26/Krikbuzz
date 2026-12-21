@@ -37,7 +37,11 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sand text-taupe border border-sandstone">
                     {m.format}
                   </span>
-                  {isLive ? (
+                  {m.sessionNote ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-terracotta/15 text-terracotta border border-terracotta/30">
+                      {m.sessionNote}
+                    </span>
+                  ) : isLive ? (
                     <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-pitch">
                       <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
                       LIVE
@@ -73,7 +77,11 @@ export const LiveTicker: React.FC<LiveTickerProps> = ({
                 <div className="flex items-center justify-between text-xs mt-0.5 text-taupe">
                   <span className="pl-3 font-medium">{m.teams.bShort}</span>
                   <span className="truncate max-w-[125px] text-[11px]">
-                    {m.status === 'live' ? `RR ${m.score.runRate}` : m.venue.split(',')[0]}
+                    {m.sessionNote
+                      ? m.sessionNote
+                      : m.status === 'live'
+                        ? `RR ${m.score.runRate}`
+                        : m.venue.split(',')[0]}
                   </span>
                 </div>
               </button>

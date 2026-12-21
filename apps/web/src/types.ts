@@ -23,6 +23,7 @@ export interface MatchSummary {
   venue: string;
   totalOvers: number;
   status: 'scheduled' | 'live' | 'completed';
+  sessionNote?: string | null;
   score: ScoreSnapshot;
   nextSeq: number;
 }

@@ -126,12 +126,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   <span className="text-[11px] font-bold uppercase tracking-wider text-taupe">
                     Featured Match · Innings {score.innings}
                   </span>
-                  {match.status === 'live' && (
+                  {match.sessionNote ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-terracotta/15 text-terracotta border border-terracotta/30">
+                      {match.sessionNote}
+                    </span>
+                  ) : match.status === 'live' ? (
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-pitch">
                       <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
                       LIVE
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="flex items-baseline justify-between gap-4">
