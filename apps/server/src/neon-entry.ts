@@ -32,6 +32,7 @@ import { signToken, verifyToken } from './http/middleware/auth.js';
 import { checkSlidingWindow } from './http/middleware/rateLimit.js';
 import { simulateOneBallDetailed } from './workers/simulator.js';
 import { scoreOverIfReady } from './workers/overScorer.js';
+import { getMetricsSnapshot, scaleMetrics } from './infra/metrics.js';
 import { config } from './config.js';
 
 // Prevent idle Postgres disconnects from crashing Neon Function isolates
@@ -672,12 +673,18 @@ app.post('/api/matches/:id/chat', async (c) => {
 app.post('/api/matches/:id/ask', async (c) => {
   const auth = getBearerUser(c.req.header('Authorization'));
   if (!auth) return c.json({ error: 'unauthorized' }, 401);
+  const rl = await checkSlidingWindow(`ask:rl:${auth.id}`, 10, 60_000);
+  if (!rl.allowed) {
+    scaleMetrics.askRateLimited += 1;
+    c.header('Retry-After', String(rl.retryAfterSec));
+    return c.json({ error: 'rate_limited', retryAfter: rl.retryAfterSec }, 429);
+  }
   const parsed = askSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
   const matchId = c.req.param('id');
   const match = await getMatchById(matchId);
   if (!match) return c.json({ error: 'match_not_found' }, 404);
-  const result = await answerMatchQuestion(matchId, parsed.data.question);
+  const result = await answerMatchQuestion(matchId, parsed.data.question, match.next_seq);
   return c.json({ answer: result.answer, sources: result.sources, refused: result.refused });
 });
 
