@@ -17,6 +17,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onSuccess }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (open) {
+      setMode('login');
+      setError(null);
+    }
+  }, [open]);
+
   if (!open) return null;
 
   const submit = async (e: React.FormEvent) => {
