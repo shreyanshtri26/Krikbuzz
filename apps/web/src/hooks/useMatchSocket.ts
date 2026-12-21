@@ -78,7 +78,8 @@ export function useMatchSocket(matchId: string, callbacks: MatchSocketCallbacks)
 
     const fillGap = async (fromSeq: number) => {
       try {
-        const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/balls?since=${fromSeq}`);
+        const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+        const res = await fetch(`${apiBase}/api/matches/${encodeURIComponent(matchId)}/balls?since=${fromSeq}`);
         if (!res.ok) return;
         const data = (await res.json()) as { balls: BallEvent[] };
         if (data.balls?.length > 0) {

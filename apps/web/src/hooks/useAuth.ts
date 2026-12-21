@@ -46,7 +46,8 @@ export function useAuth() {
   // Re-validate stored token once on mount if present
   useEffect(() => {
     if (!token) return;
-    fetch('/api/auth/me', {
+    const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+    fetch(`${apiBase}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => {
