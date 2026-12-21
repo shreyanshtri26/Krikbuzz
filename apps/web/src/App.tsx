@@ -28,6 +28,7 @@ import { InningsSummary } from './components/InningsSummary';
 import { AuthModal } from './components/AuthModal';
 import { WagonWheel } from './components/WagonWheel';
 import { FixturesGrid } from './components/FixturesGrid';
+import { KrikbuzzLogo } from './components/KrikbuzzLogo';
 
 export default function App() {
   const { token, user, saveSession, logout, isAuthenticated } = useAuth();
@@ -202,10 +203,8 @@ export default function App() {
       {/* Header Navigation Bar */}
       <header className="sticky top-0 z-40 bg-sand/95 backdrop-blur border-b border-sandstone">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-terracotta text-white font-display font-bold text-sm shadow-sm">
-              K
-            </span>
+          <div className="flex items-center gap-2.5 group">
+            <KrikbuzzLogo className="w-8 h-9 drop-shadow-sm" />
             <span className="font-display font-bold text-lg tracking-tight text-charcoal">
               Krikbuzz <span className="text-terracotta">Live</span>
             </span>
