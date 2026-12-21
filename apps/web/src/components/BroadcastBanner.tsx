@@ -27,6 +27,43 @@ function pillText(b: BallEvent): string {
   return String(b.runs);
 }
 
+/** Computes a Cricbuzz-style match equation / status line for Innings 1, 2, or Final. */
+function buildStatusEquation(
+  match: MatchSummary,
+  inn1: ScoreSnapshot | undefined,
+  inn2: ScoreSnapshot | undefined,
+  score: ScoreSnapshot,
+): string {
+  const maxLegal = Math.max(1, match.totalOvers * 6);
+
+  if (match.status === 'completed' && inn1 && inn2) {
+    if (inn2.runs > inn1.runs) {
+      const wktsLeft = Math.max(1, 10 - inn2.wickets);
+      return `${match.teams.b} won by ${wktsLeft} wkt${wktsLeft === 1 ? '' : 's'}`;
+    }
+    if (inn1.runs > inn2.runs) {
+      const diff = inn1.runs - inn2.runs;
+      return `${match.teams.a} won by ${diff} run${diff === 1 ? '' : 's'}`;
+    }
+    return 'Match tied';
+  }
+
+  if (score.innings === 2 && inn1) {
+    const target = inn1.runs + 1;
+    const needed = Math.max(0, target - score.runs);
+    const ballsLeft = Math.max(0, maxLegal - score.legalBalls);
+    if (needed === 0) {
+      const wktsLeft = Math.max(1, 10 - score.wickets);
+      return `${match.teams.b} won by ${wktsLeft} wkt${wktsLeft === 1 ? '' : 's'}`;
+    }
+    const rrr = ballsLeft > 0 ? ((needed / ballsLeft) * 6).toFixed(2) : '—';
+    return `${match.teams.bShort} need ${needed} run${needed === 1 ? '' : 's'} in ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'} · RRR ${rrr}`;
+  }
+
+  const proj = Math.round(score.runRate * match.totalOvers);
+  return `${match.teams.aShort} batting · CRR ${score.runRate.toFixed(2)} · Proj ${proj}`;
+}
+
 export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
   match,
   score,
@@ -37,6 +74,31 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
   onEnablePush,
 }) => {
   const inn = score.innings || 1;
+  const isCompleted = match.status === 'completed';
+
+  // Resolve both innings snapshots accurately (live WS overrides matching innings)
+  const storedInn1 = match.inningsScores?.find((s) => s.innings === 1);
+  const storedInn2 = match.inningsScores?.find((s) => s.innings === 2);
+  const inn1: ScoreSnapshot | undefined = inn === 1 ? score : storedInn1;
+  const inn2: ScoreSnapshot | undefined = inn === 2 ? score : storedInn2;
+
+  const teamAWon = isCompleted && inn1 && inn2 && inn1.runs > inn2.runs;
+  const teamBWon = isCompleted && inn1 && inn2 && inn2.runs > inn1.runs;
+
+  const teamABadge = teamAWon
+    ? { label: 'WON', cls: 'bg-pitch/15 text-pitch border-pitch/30' }
+    : inn === 1 && !isCompleted
+      ? { label: 'BATTING', cls: 'bg-terracotta/15 text-terracotta border-terracotta/30' }
+      : { label: 'BATTED', cls: 'bg-sand text-taupe border-sandstone' };
+
+  const teamBBadge = teamBWon
+    ? { label: 'WON', cls: 'bg-pitch/15 text-pitch border-pitch/30' }
+    : inn === 2 && !isCompleted
+      ? { label: 'BATTING', cls: 'bg-terracotta/15 text-terracotta border-terracotta/30' }
+      : inn2
+        ? { label: 'BATTED', cls: 'bg-sand text-taupe border-sandstone' }
+        : { label: 'BOWLING', cls: 'bg-sand text-taupe border-sandstone' };
+
   const activeBatters = batting
     .filter((b) => b.innings === inn && !b.dismissal)
     .slice(0, 2);
@@ -50,6 +112,7 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
   const lastSix = recentBalls.slice(-6);
   const maxLegal = Math.max(1, match.totalOvers * 6);
   const progressPct = Math.min(100, Math.round((score.legalBalls / maxLegal) * 100));
+  const statusEquation = buildStatusEquation(match, inn1, inn2, score);
 
   return (
     <section
@@ -58,46 +121,116 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
       className="rounded-xl bg-grad-surface border border-sandstone overflow-hidden shadow-card"
     >
       <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-        {/* Column 1: Flag + Huge Score + CRR */}
-        <div className="lg:col-span-4 flex items-center gap-3.5 min-w-0">
-          <TeamFlag code={match.teams.aShort} size="lg" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-bold uppercase tracking-wider text-taupe truncate">
-                {match.teams.aShort} vs {match.teams.bShort}
+        {/* Column 1: Cricbuzz-style Two-Team Score Stack (BATTED / BATTING / BOWLING / WON) */}
+        <div className="lg:col-span-5 space-y-1.5 min-w-0">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-taupe">
+              {match.format} · Innings {inn} {isCompleted ? '· Final' : ''}
+            </span>
+            {match.sessionNote ? (
+              <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-terracotta/15 text-terracotta border border-terracotta/30">
+                {match.sessionNote}
               </span>
-              {match.sessionNote ? (
-                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-terracotta/15 text-terracotta border border-terracotta/30">
-                  {match.sessionNote}
-                </span>
+            ) : !isCompleted ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-pitch">
+                <span className="w-1.5 h-1.5 rounded-full bg-pitch animate-live-pulse" />
+                LIVE
+              </span>
+            ) : null}
+          </div>
+
+          {/* Team A (Always Innings 1 Batting Team) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <TeamFlag code={match.teams.aShort} size="sm" />
+              <span
+                className={`font-display text-sm sm:text-base truncate ${
+                  inn === 1 || teamAWon ? 'font-bold text-charcoal' : 'font-semibold text-taupe'
+                }`}
+              >
+                {match.teams.a}
+              </span>
+              <span
+                className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border flex-shrink-0 ${teamABadge.cls}`}
+              >
+                {teamABadge.label}
+              </span>
+            </div>
+            <div className="font-mono tabular-nums text-right flex-shrink-0">
+              {inn1 ? (
+                <>
+                  <span
+                    className={`${
+                      inn === 1 ? 'text-xl sm:text-2xl font-bold text-charcoal' : 'text-sm sm:text-base font-bold text-taupe'
+                    }`}
+                  >
+                    {inn1.runs}
+                    <span className={inn === 1 ? 'text-terracotta' : 'text-taupe/70'}>/</span>
+                    {inn1.wickets}
+                  </span>
+                  <span className="ml-1.5 text-[11px] text-taupe">({inn1.overs})</span>
+                </>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-pitch">
-                  <span className="w-1.5 h-1.5 rounded-full bg-pitch animate-live-pulse" />
-                  LIVE
-                </span>
+                <span className="text-xs text-taupe">—</span>
               )}
             </div>
-            <div className="flex items-baseline gap-2.5 mt-0.5">
-              <span className="font-mono text-3xl sm:text-4xl font-bold tabular-nums text-charcoal leading-none">
-                {score.runs}
-                <span className="text-terracotta">/</span>
-                {score.wickets}
+          </div>
+
+          {/* Team B (Innings 2 Batting Team / Bowling in Innings 1) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <TeamFlag code={match.teams.bShort} size="sm" />
+              <span
+                className={`font-display text-sm sm:text-base truncate ${
+                  inn === 2 || teamBWon ? 'font-bold text-charcoal' : 'font-semibold text-taupe'
+                }`}
+              >
+                {match.teams.b}
               </span>
-              <span className="font-mono text-xs text-taupe tabular-nums">
-                ({score.overs} ov · CRR {score.runRate.toFixed(2)})
+              <span
+                className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border flex-shrink-0 ${teamBBadge.cls}`}
+              >
+                {teamBBadge.label}
               </span>
             </div>
+            <div className="font-mono tabular-nums text-right flex-shrink-0">
+              {inn2 ? (
+                <>
+                  <span
+                    className={`${
+                      inn === 2 ? 'text-xl sm:text-2xl font-bold text-charcoal' : 'text-sm sm:text-base font-bold text-taupe'
+                    }`}
+                  >
+                    {inn2.runs}
+                    <span className={inn === 2 ? 'text-terracotta' : 'text-taupe/70'}>/</span>
+                    {inn2.wickets}
+                  </span>
+                  <span className="ml-1.5 text-[11px] text-taupe">({inn2.overs})</span>
+                </>
+              ) : (
+                <span className="text-xs font-sans text-taupe">Yet to bat</span>
+              )}
+            </div>
+          </div>
+
+          {/* Cricbuzz-style match equation / summary strip */}
+          <div className="pt-1 text-[11px] sm:text-xs font-semibold text-terracotta truncate">
+            {statusEquation}
           </div>
         </div>
 
-        {/* Column 2: Active batting pair, Cricbuzz-style Partnership with RR & current bowler */}
+        {/* Column 2: At the Crease + Current Bowler + Partnership RR */}
         <div className="lg:col-span-4 lg:border-x lg:border-sandstone/80 lg:px-4 space-y-1.5 text-xs">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-taupe">
+            {isCompleted ? 'Innings Close' : 'At the Crease'}
+          </div>
           {activeBatters.length > 0 ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               {activeBatters.map((b, i) => (
                 <span key={b.batter} className="inline-flex items-center gap-1 font-semibold text-charcoal">
                   <span className={i === 0 ? 'text-terracotta font-bold' : 'text-taupe'}>
-                    {b.batter}{i === 0 ? '*' : ''}
+                    {b.batter}
+                    {i === 0 ? '*' : ''}
                   </span>
                   <span className="font-mono tabular-nums text-charcoal">
                     {b.runs}({b.balls})
@@ -106,10 +239,10 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-taupe">Innings {inn} in progress</div>
+            <div className="text-taupe">Innings {inn} summary updated</div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono pt-0.5">
             <span className="inline-flex items-center gap-1.5 text-taupe">
               P&apos;ship:{' '}
               <strong className="text-charcoal">
@@ -129,9 +262,9 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
         </div>
 
         {/* Column 3: Last 6 balls + Wicket Alerts button */}
-        <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-taupe mr-0.5">
+        <div className="lg:col-span-3 flex flex-col items-start lg:items-end gap-2.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-taupe mr-0.5 flex-shrink-0">
               Last 6:
             </span>
             {lastSix.length === 0 ? (
@@ -151,7 +284,7 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
                       </span>
                     )}
                     <span
-                      className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-[11px] font-mono font-bold border tabular-nums ${pillClass(b)}`}
+                      className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-[11px] font-mono font-bold border tabular-nums flex-shrink-0 ${pillClass(b)}`}
                     >
                       {pillText(b)}
                     </span>

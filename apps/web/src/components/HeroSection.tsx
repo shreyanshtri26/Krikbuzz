@@ -181,7 +181,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </div>
                   <div className="rounded-lg bg-parchment border border-sandstone p-2 sm:p-2.5 min-w-0">
                     <div className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-normal sm:tracking-wider text-taupe truncate">
-                      Opposition
+                      {isSecondInnings ? '1st Innings' : 'Bowling'}
                     </div>
                     <div className="font-mono text-sm sm:text-base font-bold text-charcoal truncate flex items-center gap-1.5">
                       <TeamFlag code={oppTeamShort} size="xs" />

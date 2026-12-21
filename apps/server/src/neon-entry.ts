@@ -196,6 +196,27 @@ async function processSimulatedBallSideEffects(
 
   // Immediately broadcast ball to every socket in this isolate BEFORE slow LLM call
   if (room) {
+    if (sim.didReset) {
+      room.cachedBalls = [];
+      broadcast(room, JSON.stringify({ type: 'reset', matchId }));
+    } else if (room.cachedBalls.length > 0) {
+      // Defensive guard: if innings/over jumped backwards relative to cached tail, wipe stale match balls
+      try {
+        const lastCached = JSON.parse(room.cachedBalls[room.cachedBalls.length - 1].raw) as {
+          innings?: number;
+          over?: number;
+        };
+        if (
+          (lastCached.innings ?? 1) > wire.innings ||
+          ((lastCached.innings ?? 1) === wire.innings && (lastCached.over ?? 1) > wire.over)
+        ) {
+          room.cachedBalls = [];
+          broadcast(room, JSON.stringify({ type: 'reset', matchId }));
+        }
+      } catch {
+        // ignore parse error
+      }
+    }
     room.cachedBalls.push({ seq: wire.seq, raw: rawBall });
     if (room.cachedBalls.length > 800) room.cachedBalls.shift();
     if (wire.seq > room.maxSeq) room.maxSeq = wire.seq;
@@ -307,7 +328,25 @@ function startRoomTimers(room: RoomState): void {
           [room.matchId, room.maxSeq],
         );
         for (const row of qRes.rows) {
-          const raw = JSON.stringify(formatBallWire(row, row.score_snapshot));
+          const wireObj = formatBallWire(row, row.score_snapshot);
+          if (room.cachedBalls.length > 0) {
+            try {
+              const lastCached = JSON.parse(room.cachedBalls[room.cachedBalls.length - 1].raw) as {
+                innings?: number;
+                over?: number;
+              };
+              if (
+                (lastCached.innings ?? 1) > wireObj.innings ||
+                ((lastCached.innings ?? 1) === wireObj.innings && (lastCached.over ?? 1) > wireObj.over)
+              ) {
+                room.cachedBalls = [];
+                broadcast(room, JSON.stringify({ type: 'reset', matchId: room.matchId }));
+              }
+            } catch {
+              // ignore parse error
+            }
+          }
+          const raw = JSON.stringify(wireObj);
           room.cachedBalls.push({ seq: row.seq, raw });
           if (room.cachedBalls.length > 800) room.cachedBalls.shift();
           if (row.seq > room.maxSeq) room.maxSeq = row.seq;

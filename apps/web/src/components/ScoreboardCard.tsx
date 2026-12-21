@@ -8,6 +8,7 @@ interface ScoreboardCardProps {
   teamAShort?: string;
   teamBShort?: string;
   score: ScoreSnapshot | null;
+  innings1Score?: ScoreSnapshot;
   recentBalls: BallEvent[];
 }
 
@@ -26,41 +27,50 @@ function ballLabel(b: BallEvent): string {
   return String(b.runs);
 }
 
+/**
+ * Compact Cricbuzz-style Over Timeline strip showing the active batting team,
+ * CRR / Target context, and recent deliveries grouped with '|' over dividers.
+ */
 export const ScoreboardCard: React.FC<ScoreboardCardProps> = ({
   teamA,
   teamB,
   teamAShort,
   teamBShort,
   score,
+  innings1Score,
   recentBalls,
 }) => {
   const lastTwelve = recentBalls.slice(-12);
+  const isSecondInnings = score?.innings === 2;
+  const battingName = isSecondInnings ? teamB : teamA;
+  const battingShort = isSecondInnings ? teamBShort : teamAShort;
 
   return (
-    <div className="rounded-xl bg-grad-surface border border-sandstone p-4 sm:p-5 shadow-card">
+    <div className="rounded-xl bg-grad-surface border border-sandstone px-4 py-3 sm:px-5 sm:py-3.5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-pitch">
-            <span className="w-2 h-2 rounded-full bg-pitch animate-live-pulse" />
-            LIVE
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-terracotta/10 text-terracotta border border-terracotta/25">
+            {isSecondInnings ? 'Innings 2' : 'Innings 1'}
           </span>
           <span className="inline-flex items-center gap-1.5 text-sm font-bold text-charcoal">
-            {teamAShort && <TeamFlag code={teamAShort} size="xs" />}
-            {teamA}
-            <span className="text-taupe font-normal">vs</span>
-            {teamBShort && <TeamFlag code={teamBShort} size="xs" />}
-            {teamB}
+            {battingShort && <TeamFlag code={battingShort} size="xs" />}
+            {battingName}
           </span>
           {score && (
-            <span className="font-mono text-sm font-bold tabular-nums text-charcoal">
-              {score.runs}/{score.wickets} ({score.overs})
+            <span className="text-[11px] font-mono text-taupe tabular-nums">
+              CRR <strong className="text-charcoal">{score.runRate.toFixed(2)}</strong>
+              {isSecondInnings && innings1Score && (
+                <>
+                  {' · '}Target <strong className="text-terracotta">{innings1Score.runs + 1}</strong>
+                </>
+              )}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" aria-label="Recent deliveries">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-taupe mr-1 flex-shrink-0">
-            Recent:
+            Recent Overs:
           </span>
           {lastTwelve.length === 0 ? (
             <span className="text-xs text-taupe">Waiting for first ball…</span>
