@@ -5,7 +5,7 @@ import {
   buildModerationCacheKey,
   normalizeAskQuestion,
 } from '../../src/infra/llm/index.js';
-import { getLineupsForMatch } from '../../src/workers/simulator.js';
+import { getLineupsForMatch, MATCH_LINEUPS } from '../../src/workers/simulator.js';
 
 describe('100k scale helpers & metrics', () => {
   it('returns structured runtime metrics snapshot', () => {
@@ -38,18 +38,27 @@ describe('100k scale helpers & metrics', () => {
     );
   });
 
-  it('provides distinct team-specific lineups for non-India matches', () => {
-    const wiSl = getLineupsForMatch('wi-sl-t20');
-    expect(wiSl.teamA).toContain('N. Pooran');
-    expect(wiSl.teamB).toContain('W. Hasaranga');
-    expect(wiSl.teamB).not.toContain('T. Head');
+  it('provides strictly unique players across all 7 matches (14 distinct teams)', () => {
+    const matchIds = Object.keys(MATCH_LINEUPS);
+    expect(matchIds).toHaveLength(7);
 
-    const engSa = getLineupsForMatch('eng-sa-odi');
-    expect(engSa.teamA).toContain('J. Root');
-    expect(engSa.teamB).toContain('K. Rabada');
+    const seenPlayers = new Map<string, string>();
+    for (const id of matchIds) {
+      const lineup = getLineupsForMatch(id);
+      const uniqueInMatch = new Set([...lineup.teamA, ...lineup.teamB]);
+      for (const player of uniqueInMatch) {
+        expect(
+          seenPlayers.has(player),
+          `Player ${player} duplicated between ${seenPlayers.get(player)} and ${id}`,
+        ).toBe(false);
+        seenPlayers.set(player, id);
+      }
+    }
 
-    const fallback = getLineupsForMatch('demo');
-    expect(fallback.teamA).toContain('R. Sharma');
-    expect(fallback.teamB).toContain('T. Head');
+    expect(getLineupsForMatch('nz-pak-test').teamB).toContain('B. Azam');
+    expect(getLineupsForMatch('nz-pak-test').teamB).not.toContain('S. Gill');
+    expect(getLineupsForMatch('ban-afg-odi').teamB).toContain('R. Khan');
+    expect(getLineupsForMatch('ire-zim-odi').teamA).toContain('P. Stirling');
+    expect(getLineupsForMatch('sco-ned-odi').teamB).toContain('S. Edwards');
   });
 });

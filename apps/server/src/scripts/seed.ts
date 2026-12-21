@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { pool } from '../infra/db/pool.js';
 import { initialScoreState, applyBall } from '../domain/scoreboard.js';
 import { bucketOf } from '../domain/predictions.js';
+import { getLineupsForMatch } from '../workers/simulator.js';
 
 interface SeedBall {
   innings: number;
@@ -18,6 +19,10 @@ interface SeedBall {
   dismissal: string | null;
   shotZone: string;
 }
+
+const FORCE_RESET = process.argv.includes('--force-reset') || process.env.FORCE_RESET === 'true';
+
+const LEGACY_MATCH_IDS = ['ind-eng-test', 'eng-sa-odi', 'aus-ban-odi', 'pak-afg-odi'];
 
 const SHOT_ZONES = [
   'cover',
@@ -42,11 +47,12 @@ function seededRng(seed: number) {
 }
 
 /**
- * Generates realistic, duplicate-free match deliveries across `oversCount` overs
- * for a given lineup & format profile (no dismissed batter ever returns!).
+ * Generates realistic, duplicate-free match deliveries for a single innings
+ * using strictly the given nation's batters and the opposing nation's bowlers.
  */
 function buildRealisticBalls(opts: {
   seed: number;
+  innings: 1 | 2;
   oversCount: number;
   batters: string[];
   bowlers: string[];
@@ -58,8 +64,8 @@ function buildRealisticBalls(opts: {
   const dismissed = new Set<string>();
   const dismissalKinds = [`c ${opts.keeper} b`, 'b', 'lbw b', 'c mid-off b', 'c deep square b'];
 
-  const wicketProb = opts.format === 'TEST' ? 0.045 : opts.format === 'ODI' ? 0.055 : 0.065;
-  const dotProb = opts.format === 'TEST' ? 0.56 : opts.format === 'ODI' ? 0.36 : 0.24;
+  const wicketProb = opts.format === 'TEST' ? 0.048 : opts.format === 'ODI' ? 0.055 : 0.068;
+  const dotProb = opts.format === 'TEST' ? 0.54 : opts.format === 'ODI' ? 0.34 : 0.24;
   const sixProb = opts.format === 'TEST' ? 0.03 : opts.format === 'ODI' ? 0.08 : 0.14;
   const fourProb = opts.format === 'TEST' ? 0.14 : opts.format === 'ODI' ? 0.18 : 0.22;
 
@@ -75,10 +81,9 @@ function buildRealisticBalls(opts: {
       const r = rng();
       const zone = SHOT_ZONES[Math.floor(rng() * SHOT_ZONES.length)];
 
-      // Occasional wide / no-ball
       if (r < 0.045) {
         out.push({
-          innings: 1,
+          innings: opts.innings,
           overNo,
           ballInOver: legal + 1,
           isLegal: false,
@@ -99,7 +104,7 @@ function buildRealisticBalls(opts: {
         const d = `${dismissalKinds[Math.floor(rng() * dismissalKinds.length)]} ${bowler}`;
         dismissed.add(batter);
         out.push({
-          innings: 1,
+          innings: opts.innings,
           overNo,
           ballInOver: legal,
           isLegal: true,
@@ -124,7 +129,7 @@ function buildRealisticBalls(opts: {
       else runsBat = 2;
 
       out.push({
-        innings: 1,
+        innings: opts.innings,
         overNo,
         ballInOver: legal,
         isLegal: true,
@@ -149,8 +154,9 @@ function buildRealisticBalls(opts: {
 async function seedMatchData(opts: {
   matchId: string;
   balls: SeedBall[];
+  openInnings: 1 | 2;
   openOverNo: number;
-  resetIfFewerThan?: number;
+  forceReset?: boolean;
   leaderboard: Array<{ userId: string; points: number }>;
   chatLines: Array<{ userId: string; text: string }>;
 }): Promise<void> {
@@ -159,23 +165,29 @@ async function seedMatchData(opts: {
   ]);
   const currentCnt = existing.rows[0]?.cnt ?? 0;
 
-  if (opts.resetIfFewerThan && currentCnt > 0 && currentCnt < opts.resetIfFewerThan) {
+  if (opts.forceReset || FORCE_RESET) {
     await pool.query('DELETE FROM balls WHERE match_id = $1', [opts.matchId]);
     await pool.query('DELETE FROM commentary WHERE match_id = $1', [opts.matchId]);
     await pool.query('DELETE FROM overs WHERE match_id = $1', [opts.matchId]);
     await pool.query('DELETE FROM over_results WHERE match_id = $1', [opts.matchId]);
+    await pool.query('DELETE FROM innings_summaries WHERE match_id = $1', [opts.matchId]);
     await pool.query('DELETE FROM chat_messages WHERE match_id = $1', [opts.matchId]);
     await pool.query('DELETE FROM leaderboard WHERE match_id = $1', [opts.matchId]);
   } else if (currentCnt > 0) {
     return;
   }
 
+  let currentInnings = 1;
   let state = initialScoreState(1);
   let seq = 1;
-  const overRuns = new Map<number, number>();
-  const seenOvers = new Set<number>();
+  const overRuns = new Map<string, { innings: number; overNo: number; runs: number }>();
 
   for (const b of opts.balls) {
+    if (b.innings !== currentInnings) {
+      currentInnings = b.innings;
+      state = initialScoreState(b.innings);
+    }
+
     state = applyBall(state, {
       innings: b.innings,
       runsBat: b.runsBat,
@@ -224,36 +236,37 @@ async function seedMatchData(opts: {
       [opts.matchId, seq, line],
     );
 
-    overRuns.set(b.overNo, (overRuns.get(b.overNo) ?? 0) + b.runsBat + b.extras);
-    seenOvers.add(b.overNo);
+    const key = `${b.innings}:${b.overNo}`;
+    const prev = overRuns.get(key) ?? { innings: b.innings, overNo: b.overNo, runs: 0 };
+    prev.runs += b.runsBat + b.extras;
+    overRuns.set(key, prev);
     seq += 1;
   }
 
-  for (const overNo of [...seenOvers].sort((a, b) => a - b)) {
-    const runs = overRuns.get(overNo) ?? 0;
+  for (const ov of [...overRuns.values()].sort((a, b) => a.innings - b.innings || a.overNo - b.overNo)) {
     await pool.query(
-      `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,1,$2,'completed')
+      `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,$2,$3,'completed')
        ON CONFLICT DO NOTHING`,
-      [opts.matchId, overNo],
+      [opts.matchId, ov.innings, ov.overNo],
     );
     await pool.query(
-      `INSERT INTO over_results (match_id, innings, over_no, runs, bucket) VALUES ($1,1,$2,$3,$4)
+      `INSERT INTO over_results (match_id, innings, over_no, runs, bucket) VALUES ($1,$2,$3,$4,$5)
        ON CONFLICT DO NOTHING`,
-      [opts.matchId, overNo, runs, bucketOf(runs)],
+      [opts.matchId, ov.innings, ov.overNo, ov.runs, bucketOf(ov.runs)],
     );
   }
 
   await pool.query(
-    `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,1,$2,'open')
+    `INSERT INTO overs (match_id, innings, over_no, status) VALUES ($1,$2,$3,'open')
      ON CONFLICT DO NOTHING`,
-    [opts.matchId, opts.openOverNo],
+    [opts.matchId, opts.openInnings, opts.openOverNo],
   );
 
-  await pool.query(`UPDATE matches SET next_seq = $1, score_snapshot = $2 WHERE id = $3`, [
-    seq,
-    JSON.stringify(state),
-    opts.matchId,
-  ]);
+  // Ensure seeded match stays strictly 'live' with its freshly computed score snapshot
+  await pool.query(
+    `UPDATE matches SET next_seq = $1, score_snapshot = $2, status = 'live' WHERE id = $3`,
+    [seq, JSON.stringify(state), opts.matchId],
+  );
 
   for (const entry of opts.leaderboard) {
     await pool.query(
@@ -313,7 +326,13 @@ async function seed(): Promise<void> {
   const vikramId = await upsertExtraFan('vikram@krikbuzz.dev', 'Vikram Singh');
   const ananyaId = await upsertExtraFan('ananya@krikbuzz.dev', 'Ananya Rao');
 
-  // 7 ongoing matches: 2 T20, 2 TEST (1 in Tea Break), 3 ODI
+  // Remove legacy match IDs that previously overlapped teams
+  for (const oldId of LEGACY_MATCH_IDS) {
+    await pool.query(`DELETE FROM matches WHERE id = $1`, [oldId]);
+  }
+
+  // 7 ongoing matches across 14 COMPLETELY DISTINCT international teams:
+  // 2 T20, 2 TEST (1 in TEA BREAK), 3 ODI — zero shared teams, zero shared players!
   const matches = [
     {
       id: config.demoMatchId,
@@ -355,53 +374,53 @@ async function seed(): Promise<void> {
       session_note: null,
     },
     {
-      id: 'ind-eng-test',
-      team_a: 'India',
-      team_b: 'England',
-      team_a_short: 'IND',
-      team_b_short: 'ENG',
+      id: 'eng-sa-test',
+      team_a: 'England',
+      team_b: 'South Africa',
+      team_a_short: 'ENG',
+      team_b_short: 'SA',
       format: 'TEST',
       series: 'Heritage Trophy Test - Day 2',
-      venue: 'Edgbaston, Birmingham',
+      venue: "Lord's Cricket Ground, London",
       total_overs: 90,
       status: 'live',
       session_note: 'TEA BREAK',
     },
     {
-      id: 'eng-sa-odi',
-      team_a: 'England',
-      team_b: 'South Africa',
-      team_a_short: 'ENG',
-      team_b_short: 'SA',
-      format: 'ODI',
-      series: 'Crown Trophy - 2nd ODI',
-      venue: "Lord's Cricket Ground, London",
-      total_overs: 50,
-      status: 'live',
-      session_note: null,
-    },
-    {
-      id: 'aus-ban-odi',
-      team_a: 'Australia',
-      team_b: 'Bangladesh',
-      team_a_short: 'AUS',
-      team_b_short: 'BAN',
-      format: 'ODI',
-      series: 'Southern Cross Series - 1st ODI',
-      venue: 'Adelaide Oval, Adelaide',
-      total_overs: 50,
-      status: 'live',
-      session_note: null,
-    },
-    {
-      id: 'pak-afg-odi',
-      team_a: 'Pakistan',
+      id: 'ban-afg-odi',
+      team_a: 'Bangladesh',
       team_b: 'Afghanistan',
-      team_a_short: 'PAK',
+      team_a_short: 'BAN',
       team_b_short: 'AFG',
       format: 'ODI',
-      series: 'Crescent Cup - 3rd ODI',
-      venue: 'Gaddafi Stadium, Lahore',
+      series: 'Crescent Trophy - 2nd ODI',
+      venue: 'ZACS, Chattogram',
+      total_overs: 50,
+      status: 'live',
+      session_note: null,
+    },
+    {
+      id: 'ire-zim-odi',
+      team_a: 'Ireland',
+      team_b: 'Zimbabwe',
+      team_a_short: 'IRE',
+      team_b_short: 'ZIM',
+      format: 'ODI',
+      series: 'Emerald Cup - 1st ODI',
+      venue: 'Malahide Cricket Club, Dublin',
+      total_overs: 50,
+      status: 'live',
+      session_note: null,
+    },
+    {
+      id: 'sco-ned-odi',
+      team_a: 'Scotland',
+      team_b: 'Netherlands',
+      team_a_short: 'SCO',
+      team_b_short: 'NED',
+      format: 'ODI',
+      series: 'North Sea Series - 3rd ODI',
+      venue: 'The Grange, Edinburgh',
       total_overs: 50,
       status: 'live',
       session_note: null,
@@ -413,9 +432,14 @@ async function seed(): Promise<void> {
       `INSERT INTO matches (id, team_a, team_b, team_a_short, team_b_short, format, series, venue, total_overs, status, session_note, next_seq, score_snapshot)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12)
        ON CONFLICT (id) DO UPDATE
-         SET status = EXCLUDED.status,
+         SET team_a = EXCLUDED.team_a,
+             team_b = EXCLUDED.team_b,
+             team_a_short = EXCLUDED.team_a_short,
+             team_b_short = EXCLUDED.team_b_short,
+             status = EXCLUDED.status,
              session_note = EXCLUDED.session_note,
-             series = EXCLUDED.series`,
+             series = EXCLUDED.series,
+             venue = EXCLUDED.venue`,
       [
         m.id,
         m.team_a,
@@ -433,17 +457,20 @@ async function seed(): Promise<void> {
     );
   }
 
-  // Keep demo match data untouched if already populated with live balls; seed if empty
+  // 1) T20 demo: India vs Australia (active live match!)
+  const demoLineup = getLineupsForMatch(config.demoMatchId);
   await seedMatchData({
     matchId: config.demoMatchId,
     balls: buildRealisticBalls({
       seed: 101,
+      innings: 1,
       oversCount: 7,
-      batters: ['R. Sharma', 'S. Gill', 'V. Kohli', 'S. Yadav', 'H. Pandya', 'R. Jadeja', 'K.L. Rahul'],
-      bowlers: ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'],
-      keeper: 'Inglis',
+      batters: demoLineup.teamA,
+      bowlers: demoLineup.teamBBowlers,
+      keeper: demoLineup.keeperB,
       format: 'T20',
     }),
+    openInnings: 1,
     openOverNo: 8,
     leaderboard: [
       { userId: rheaId, points: 36 },
@@ -461,19 +488,32 @@ async function seed(): Promise<void> {
     ],
   });
 
-  // 2nd T20: West Indies vs Sri Lanka (live!)
+  // 2) T20: West Indies vs Sri Lanka (DUAL-INNINGS seeded so Worm graph compares both!)
+  const wiSl = getLineupsForMatch('wi-sl-t20');
   await seedMatchData({
     matchId: 'wi-sl-t20',
-    balls: buildRealisticBalls({
-      seed: 202,
-      oversCount: 8,
-      batters: ['B. King', 'N. Pooran', 'S. Hope', 'R. Powell', 'S. Hetmyer', 'A. Russell', 'R. Chase'],
-      bowlers: ['W. Hasaranga', 'M. Pathirana', 'M. Theekshana', 'D. Chameera', 'D. Shanaka'],
-      keeper: 'Mendis',
-      format: 'T20',
-    }),
-    openOverNo: 9,
-    resetIfFewerThan: 30,
+    balls: [
+      ...buildRealisticBalls({
+        seed: 202,
+        innings: 1,
+        oversCount: 10,
+        batters: wiSl.teamA,
+        bowlers: wiSl.teamBBowlers,
+        keeper: wiSl.keeperB,
+        format: 'T20',
+      }),
+      ...buildRealisticBalls({
+        seed: 203,
+        innings: 2,
+        oversCount: 7,
+        batters: wiSl.teamB,
+        bowlers: wiSl.teamABowlers,
+        keeper: wiSl.keeperA,
+        format: 'T20',
+      }),
+    ],
+    openInnings: 2,
+    openOverNo: 8,
     leaderboard: [
       { userId: vikramId, points: 33 },
       { userId: rheaId, points: 26 },
@@ -482,25 +522,38 @@ async function seed(): Promise<void> {
       { userId: kabirId, points: 13 },
     ],
     chatLines: [
-      { userId: vikramId, text: 'Pooran clearing the Bridgetown ropes with ease!' },
-      { userId: ananyaId, text: 'Hasaranga googly is turning sharp under the breeze.' },
-      { userId: kabirId, text: 'Easy 200+ total coming if West Indies keep this tempo.' },
+      { userId: vikramId, text: 'Pooran set a fierce tempo — great chase by Sri Lanka!' },
+      { userId: ananyaId, text: 'Hasaranga and Nissanka keeping this T20 thrilling.' },
+      { userId: kabirId, text: 'Alzarri Joseph brings serious heat from the pavilion end.' },
     ],
   });
 
-  // 1st Test: New Zealand vs Pakistan (Day 3 active)
+  // 3) TEST: New Zealand vs Pakistan (authentic NZ & PAK squads, Day 3 live!)
+  const nzPak = getLineupsForMatch('nz-pak-test');
   await seedMatchData({
     matchId: 'nz-pak-test',
-    balls: buildRealisticBalls({
-      seed: 303,
-      oversCount: 12,
-      batters: ['T. Latham', 'D. Conway', 'K. Williamson', 'R. Ravindra', 'D. Mitchell', 'T. Blundell', 'G. Phillips'],
-      bowlers: ['S. Afridi', 'N. Shah', 'A. Ali', 'N. Ali', 'S. Sajid'],
-      keeper: 'Rizwan',
-      format: 'TEST',
-    }),
-    openOverNo: 13,
-    resetIfFewerThan: 30,
+    balls: [
+      ...buildRealisticBalls({
+        seed: 303,
+        innings: 1,
+        oversCount: 14,
+        batters: nzPak.teamA,
+        bowlers: nzPak.teamBBowlers,
+        keeper: nzPak.keeperB,
+        format: 'TEST',
+      }),
+      ...buildRealisticBalls({
+        seed: 304,
+        innings: 2,
+        oversCount: 10,
+        batters: nzPak.teamB,
+        bowlers: nzPak.teamABowlers,
+        keeper: nzPak.keeperA,
+        format: 'TEST',
+      }),
+    ],
+    openInnings: 2,
+    openOverNo: 11,
     leaderboard: [
       { userId: meeraId, points: 30 },
       { userId: rheaId, points: 23 },
@@ -510,24 +563,26 @@ async function seed(): Promise<void> {
     ],
     chatLines: [
       { userId: meeraId, text: 'Proper Test cricket at Basin Reserve this morning.' },
-      { userId: rheaId, text: 'Williamson leaving everything outside off stump with discipline.' },
-      { userId: ananyaId, text: 'Naseem Shah hitting a relentless seam length!' },
+      { userId: rheaId, text: 'Babar Azam and Saud Shakeel absorbing Southee swing brilliantly.' },
+      { userId: ananyaId, text: 'Shaheen Afridi and Naseem Shah looked lethal in the first innings!' },
     ],
   });
 
-  // 2nd Test: India vs England (Day 2 - TEA BREAK!)
+  // 4) TEST: England vs South Africa (TEA BREAK — showcases Combo Bar + Line + TEA BREAK band!)
+  const engSa = getLineupsForMatch('eng-sa-test');
   await seedMatchData({
-    matchId: 'ind-eng-test',
+    matchId: 'eng-sa-test',
     balls: buildRealisticBalls({
       seed: 404,
-      oversCount: 14,
-      batters: ['Y. Jaiswal', 'R. Sharma', 'S. Gill', 'V. Kohli', 'R. Pant', 'K.L. Rahul', 'R. Jadeja'],
-      bowlers: ['M. Wood', 'C. Woakes', 'G. Atkinson', 'S. Bashir', 'B. Stokes'],
-      keeper: 'Smith',
+      innings: 1,
+      oversCount: 15,
+      batters: engSa.teamA,
+      bowlers: engSa.teamBBowlers,
+      keeper: engSa.keeperB,
       format: 'TEST',
     }),
-    openOverNo: 15,
-    resetIfFewerThan: 30,
+    openInnings: 1,
+    openOverNo: 16,
     leaderboard: [
       { userId: ananyaId, points: 42 },
       { userId: meeraId, points: 32 },
@@ -536,25 +591,38 @@ async function seed(): Promise<void> {
       { userId: vikramId, points: 13 },
     ],
     chatLines: [
-      { userId: ananyaId, text: 'Players walking off for Tea Break at Edgbaston.' },
-      { userId: meeraId, text: 'Great second session — India stayed ahead on the scoring rate.' },
-      { userId: vikramId, text: 'Expect Mark Wood to steam in right after tea!' },
+      { userId: ananyaId, text: "Players walking off for Tea Break at Lord's." },
+      { userId: meeraId, text: 'Root and Brook built a rock-solid second session.' },
+      { userId: vikramId, text: 'Expect Rabada to come steaming in right after tea!' },
     ],
   });
 
-  // 1st ODI: England vs South Africa
+  // 5) ODI: Bangladesh vs Afghanistan (DUAL-INNINGS seeded!)
+  const banAfg = getLineupsForMatch('ban-afg-odi');
   await seedMatchData({
-    matchId: 'eng-sa-odi',
-    balls: buildRealisticBalls({
-      seed: 505,
-      oversCount: 9,
-      batters: ['P. Salt', 'B. Duckett', 'J. Root', 'H. Brook', 'J. Buttler', 'L. Livingstone', 'W. Jacks'],
-      bowlers: ['K. Rabada', 'M. Jansen', 'A. Nortje', 'K. Maharaj', 'L. Ngidi'],
-      keeper: 'Klaasen',
-      format: 'ODI',
-    }),
-    openOverNo: 10,
-    resetIfFewerThan: 30,
+    matchId: 'ban-afg-odi',
+    balls: [
+      ...buildRealisticBalls({
+        seed: 505,
+        innings: 1,
+        oversCount: 12,
+        batters: banAfg.teamA,
+        bowlers: banAfg.teamBBowlers,
+        keeper: banAfg.keeperB,
+        format: 'ODI',
+      }),
+      ...buildRealisticBalls({
+        seed: 506,
+        innings: 2,
+        oversCount: 8,
+        batters: banAfg.teamB,
+        bowlers: banAfg.teamABowlers,
+        keeper: banAfg.keeperA,
+        format: 'ODI',
+      }),
+    ],
+    openInnings: 2,
+    openOverNo: 9,
     leaderboard: [
       { userId: rheaId, points: 39 },
       { userId: kabirId, points: 29 },
@@ -563,25 +631,27 @@ async function seed(): Promise<void> {
       { userId: ananyaId, points: 13 },
     ],
     chatLines: [
-      { userId: rheaId, text: "Root and Salt look effortless under the sun at Lord's." },
-      { userId: kabirId, text: 'Rabada extracting lovely bounce off the slope!' },
-      { userId: vikramId, text: 'Predicting 6-10 runs in the final powerplay over.' },
+      { userId: rheaId, text: 'Litton and Shanto laid a solid platform in Chattogram.' },
+      { userId: kabirId, text: 'Rashid Khan vs Mustafizur Rahman is a bowling masterclass!' },
+      { userId: vikramId, text: 'Gurbaz attacking early in the Afghanistan chase.' },
     ],
   });
 
-  // 2nd ODI: Australia vs Bangladesh
+  // 6) ODI: Ireland vs Zimbabwe
+  const ireZim = getLineupsForMatch('ire-zim-odi');
   await seedMatchData({
-    matchId: 'aus-ban-odi',
+    matchId: 'ire-zim-odi',
     balls: buildRealisticBalls({
       seed: 606,
-      oversCount: 9,
-      batters: ['T. Head', 'M. Marsh', 'S. Smith', 'M. Labuschagne', 'J. Inglis', 'G. Maxwell', 'M. Stoinis'],
-      bowlers: ['T. Ahmed', 'M. Rahman', 'M. Miraz', 'S. Islam', 'T. Sakib'],
-      keeper: 'Litton',
+      innings: 1,
+      oversCount: 11,
+      batters: ireZim.teamA,
+      bowlers: ireZim.teamBBowlers,
+      keeper: ireZim.keeperB,
       format: 'ODI',
     }),
-    openOverNo: 10,
-    resetIfFewerThan: 30,
+    openInnings: 1,
+    openOverNo: 12,
     leaderboard: [
       { userId: kabirId, points: 35 },
       { userId: vikramId, points: 26 },
@@ -589,24 +659,26 @@ async function seed(): Promise<void> {
       { userId: rheaId, points: 16 },
     ],
     chatLines: [
-      { userId: kabirId, text: 'Travis Head playing his natural game at Adelaide Oval.' },
-      { userId: meeraId, text: 'Mustafizur cutters could slow things down in the middle overs.' },
+      { userId: kabirId, text: 'Paul Stirling finding crisp boundaries at Malahide.' },
+      { userId: meeraId, text: 'Muzarabani extracting steep bounce off a good length!' },
     ],
   });
 
-  // 3rd ODI: Pakistan vs Afghanistan
+  // 7) ODI: Scotland vs Netherlands
+  const scoNed = getLineupsForMatch('sco-ned-odi');
   await seedMatchData({
-    matchId: 'pak-afg-odi',
+    matchId: 'sco-ned-odi',
     balls: buildRealisticBalls({
       seed: 707,
-      oversCount: 9,
-      batters: ['S. Ayub', 'F. Zaman', 'B. Azam', 'M. Rizwan', 'S. Shakeel', 'A. Salman', 'S. Afridi'],
-      bowlers: ['F. Farooqi', 'R. Khan', 'M. Nabi', 'N. Ahmad', 'A. Omarzai'],
-      keeper: 'Gurbaz',
+      innings: 1,
+      oversCount: 11,
+      batters: scoNed.teamA,
+      bowlers: scoNed.teamBBowlers,
+      keeper: scoNed.keeperB,
       format: 'ODI',
     }),
-    openOverNo: 10,
-    resetIfFewerThan: 30,
+    openInnings: 1,
+    openOverNo: 12,
     leaderboard: [
       { userId: meeraId, points: 38 },
       { userId: ananyaId, points: 29 },
@@ -615,13 +687,15 @@ async function seed(): Promise<void> {
       { userId: vikramId, points: 13 },
     ],
     chatLines: [
-      { userId: meeraId, text: 'Packed house in Lahore — electric atmosphere!' },
-      { userId: ananyaId, text: 'Rashid Khan vs Babar Azam is always must-watch cricket.' },
-      { userId: rheaId, text: 'Hard to pick a winner from this pitch.' },
+      { userId: meeraId, text: 'Munsey and Berrington pacing the Edinburgh innings nicely.' },
+      { userId: ananyaId, text: 'Logan van Beek keeping things tight through the middle overs.' },
+      { userId: rheaId, text: 'Always a close contest between Scotland and Netherlands!' },
     ],
   });
 
-  console.log('[seed] complete (7 live matches: 2 T20, 2 TEST [1 TEA BREAK], 3 ODI)');
+  console.log(
+    `[seed] complete (7 unique-team live matches across 14 distinct nations${FORCE_RESET ? ', force-reset applied' : ''})`,
+  );
 }
 
 seed()

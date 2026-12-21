@@ -26,7 +26,7 @@ const DEFAULT_LINEUP: MatchLineups = {
   keeperB: 'Inglis',
 };
 
-const MATCH_LINEUPS: Record<string, MatchLineups> = {
+export const MATCH_LINEUPS: Record<string, MatchLineups> = {
   demo: DEFAULT_LINEUP,
   'wi-sl-t20': {
     teamA: ['B. King', 'N. Pooran', 'S. Hope', 'R. Powell', 'S. Hetmyer', 'A. Russell', 'R. Chase', 'J. Holder', 'A. Joseph', 'G. Motie', 'O. McCoy'],
@@ -37,44 +37,44 @@ const MATCH_LINEUPS: Record<string, MatchLineups> = {
     keeperB: 'Mendis',
   },
   'nz-pak-test': {
-    teamA: ['T. Latham', 'D. Conway', 'K. Williamson', 'R. Ravindra', 'D. Mitchell', 'T. Blundell', 'G. Phillips', 'M. Santner', 'T. Southee', 'M. Henry', 'W. O\'Rourke'],
-    teamABowlers: ['T. Southee', 'M. Henry', 'W. O\'Rourke', 'M. Santner', 'G. Phillips'],
+    teamA: ['T. Latham', 'D. Conway', 'K. Williamson', 'R. Ravindra', 'D. Mitchell', 'T. Blundell', 'G. Phillips', 'M. Santner', 'T. Southee', 'M. Henry', "W. O'Rourke"],
+    teamABowlers: ['T. Southee', 'M. Henry', "W. O'Rourke", 'M. Santner', 'G. Phillips'],
     teamB: ['A. Shafique', 'S. Ayub', 'S. Masood', 'B. Azam', 'S. Shakeel', 'M. Rizwan', 'A. Salman', 'S. Afridi', 'N. Shah', 'N. Ali', 'S. Sajid'],
-    teamBBowlers: ['S. Afridi', 'N. Shah', 'A. Ali', 'N. Ali', 'S. Sajid'],
+    teamBBowlers: ['S. Afridi', 'N. Shah', 'N. Ali', 'S. Sajid', 'A. Salman'],
     keeperA: 'Blundell',
     keeperB: 'Rizwan',
   },
-  'ind-eng-test': {
-    teamA: ['Y. Jaiswal', 'R. Sharma', 'S. Gill', 'V. Kohli', 'R. Pant', 'K.L. Rahul', 'R. Jadeja', 'R. Ashwin', 'J. Bumrah', 'M. Siraj', 'A. Deep'],
-    teamABowlers: ['J. Bumrah', 'M. Siraj', 'A. Deep', 'R. Ashwin', 'R. Jadeja'],
-    teamB: ['Z. Crawley', 'B. Duckett', 'O. Pope', 'J. Root', 'H. Brook', 'B. Stokes', 'J. Smith', 'C. Woakes', 'G. Atkinson', 'M. Wood', 'S. Bashir'],
-    teamBBowlers: ['M. Wood', 'C. Woakes', 'G. Atkinson', 'S. Bashir', 'B. Stokes'],
-    keeperA: 'Pant',
-    keeperB: 'Smith',
-  },
-  'eng-sa-odi': {
-    teamA: ['P. Salt', 'B. Duckett', 'J. Root', 'H. Brook', 'J. Buttler', 'L. Livingstone', 'W. Jacks', 'S. Curran', 'J. Archer', 'A. Rashid', 'M. Wood'],
-    teamABowlers: ['J. Archer', 'M. Wood', 'S. Curran', 'A. Rashid', 'L. Livingstone'],
-    teamB: ['Q. de Kock', 'T. Bavuma', 'R. van der Dussen', 'A. Markram', 'H. Klaasen', 'D. Miller', 'M. Jansen', 'K. Maharaj', 'K. Rabada', 'A. Nortje', 'L. Ngidi'],
+  'eng-sa-test': {
+    teamA: ['Z. Crawley', 'B. Duckett', 'O. Pope', 'J. Root', 'H. Brook', 'B. Stokes', 'J. Smith', 'C. Woakes', 'G. Atkinson', 'M. Wood', 'S. Bashir'],
+    teamABowlers: ['M. Wood', 'C. Woakes', 'G. Atkinson', 'S. Bashir', 'B. Stokes'],
+    teamB: ['T. Bavuma', 'A. Markram', 'T. de Zorzi', 'D. Bedingham', 'T. Stubbs', 'K. Verreynne', 'M. Jansen', 'K. Maharaj', 'K. Rabada', 'A. Nortje', 'L. Ngidi'],
     teamBBowlers: ['K. Rabada', 'M. Jansen', 'A. Nortje', 'K. Maharaj', 'L. Ngidi'],
-    keeperA: 'Buttler',
-    keeperB: 'Klaasen',
+    keeperA: 'Smith',
+    keeperB: 'Verreynne',
   },
-  'aus-ban-odi': {
-    teamA: ['T. Head', 'M. Marsh', 'S. Smith', 'M. Labuschagne', 'J. Inglis', 'G. Maxwell', 'M. Stoinis', 'P. Cummins', 'M. Starc', 'A. Zampa', 'J. Hazlewood'],
-    teamABowlers: ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'],
-    teamB: ['T. Hasan', 'L. Das', 'N. Shanto', 'T. Hridoy', 'M. Rahim', 'M. Riyad', 'M. Miraz', 'T. Ahmed', 'M. Rahman', 'S. Islam', 'T. Sakib'],
-    teamBBowlers: ['T. Ahmed', 'M. Rahman', 'M. Miraz', 'S. Islam', 'T. Sakib'],
-    keeperA: 'Inglis',
-    keeperB: 'Litton',
-  },
-  'pak-afg-odi': {
-    teamA: ['S. Ayub', 'F. Zaman', 'B. Azam', 'M. Rizwan', 'S. Shakeel', 'A. Salman', 'S. Khan', 'S. Afridi', 'N. Shah', 'H. Rauf', 'A. Ahmed'],
-    teamABowlers: ['S. Afridi', 'N. Shah', 'H. Rauf', 'S. Khan', 'A. Ahmed'],
+  'ban-afg-odi': {
+    teamA: ['T. Hasan', 'L. Das', 'N. Shanto', 'T. Hridoy', 'M. Rahim', 'M. Riyad', 'M. Miraz', 'T. Ahmed', 'M. Rahman', 'S. Islam', 'T. Sakib'],
+    teamABowlers: ['T. Ahmed', 'M. Rahman', 'M. Miraz', 'S. Islam', 'T. Sakib'],
     teamB: ['R. Gurbaz', 'I. Zadran', 'R. Shah', 'H. Shahidi', 'A. Omarzai', 'M. Nabi', 'G. Naib', 'R. Khan', 'N. Ahmad', 'F. Farooqi', 'M. Ur Rahman'],
     teamBBowlers: ['F. Farooqi', 'R. Khan', 'M. Nabi', 'N. Ahmad', 'A. Omarzai'],
-    keeperA: 'Rizwan',
+    keeperA: 'Litton',
     keeperB: 'Gurbaz',
+  },
+  'ire-zim-odi': {
+    teamA: ['P. Stirling', 'A. Balbirnie', 'H. Tector', 'L. Tucker', 'C. Campher', 'G. Dockrell', 'M. Adair', 'A. McBrine', 'J. Little', 'C. Young', 'B. White'],
+    teamABowlers: ['M. Adair', 'J. Little', 'C. Young', 'A. McBrine', 'C. Campher'],
+    teamB: ['C. Ervine', 'S. Williams', 'S. Raza', 'R. Burl', 'B. Bennett', 'C. Madande', 'L. Jongwe', 'W. Masakadza', 'R. Ngarava', 'B. Muzarabani', 'T. Chatara'],
+    teamBBowlers: ['B. Muzarabani', 'R. Ngarava', 'T. Chatara', 'S. Raza', 'W. Masakadza'],
+    keeperA: 'Tucker',
+    keeperB: 'Madande',
+  },
+  'sco-ned-odi': {
+    teamA: ['G. Munsey', 'R. Berrington', 'B. McMullen', 'M. Cross', 'M. Leask', 'C. Greaves', 'M. Watt', 'B. Currie', 'C. Sole', 'S. Sharif', 'B. Wheal'],
+    teamABowlers: ['B. Currie', 'C. Sole', 'S. Sharif', 'M. Watt', 'M. Leask'],
+    teamB: ["M. O'Dowd", 'V. Singh', 'C. Ackermann', 'S. Edwards', 'B. de Leede', 'T. Nidamanuru', 'L. van Beek', 'R. van der Merwe', 'P. van Meekeren', 'A. Dutt', 'V. Kingma'],
+    teamBBowlers: ['L. van Beek', 'P. van Meekeren', 'B. de Leede', 'A. Dutt', 'V. Kingma'],
+    keeperA: 'Cross',
+    keeperB: 'Edwards',
   },
 };
 
