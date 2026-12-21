@@ -23,7 +23,7 @@ interface WagonWheel3DProps {
   pitchFilter?: PitchLengthBucket;
   showCumulative?: boolean;
   showZoneRing?: boolean;
-  slowMo?: boolean;
+  playbackSpeed?: number;
   replayNonce: number;
   className?: string;
   onWebGLUnavailable?: () => void;
@@ -260,7 +260,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
   pitchFilter = 'all',
   showCumulative = true,
   showZoneRing = true,
-  slowMo = false,
+  playbackSpeed = 1,
   replayNonce,
   className = '',
   onWebGLUnavailable,
@@ -292,7 +292,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
     pitchFilter,
     showCumulative,
     showZoneRing,
-    slowMo,
+    playbackSpeed,
   });
   const animStartRef = useRef<number>(performance.now());
   const sceneHooksRef = useRef<{ rebuildPaths: () => void } | null>(null);
@@ -316,7 +316,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       pitchFilter,
       showCumulative,
       showZoneRing,
-      slowMo,
+      playbackSpeed,
     };
     animStartRef.current = performance.now();
     sceneHooksRef.current?.rebuildPaths();
@@ -330,7 +330,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
     pitchFilter,
     showCumulative,
     showZoneRing,
-    slowMo,
+    playbackSpeed,
     replayNonce,
   ]);
 
@@ -836,7 +836,7 @@ const WagonWheel3D: React.FC<WagonWheel3DProps> = ({
       );
       camera.lookAt(o.lookAt);
 
-      const speed = stateRef.current.slowMo ? 0.5 : 1;
+      const speed = Math.max(0.25, stateRef.current.playbackSpeed || 1);
       const elapsed = (now - animStartRef.current) * speed;
 
       if (activeDeliveryPts.length > 0) {
