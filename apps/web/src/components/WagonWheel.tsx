@@ -856,8 +856,8 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
           setMode('3d');
           setReplayNonce((n) => n + 1);
         }}
-        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
-          mode === '3d' ? 'bg-terracotta text-white' : 'text-taupe hover:text-charcoal'
+        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-all ${
+          mode === '3d' ? 'bg-grad-terracotta text-white shadow-sm' : 'text-taupe hover:text-charcoal'
         }`}
       >
         <Box className="w-3 h-3" />
@@ -906,7 +906,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
             type="button"
             onClick={handleTogglePlayInnings}
             data-testid="wagon-play-innings"
-            className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-terracotta hover:bg-burnt-orange text-white text-[11px] font-bold transition-colors"
+            className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-grad-terracotta bg-grad-terracotta-hover text-white text-[11px] font-bold shadow-sm transition-all"
           >
             {playingInnings ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
             {playingInnings ? 'Pause' : 'Play Innings'}
@@ -1018,7 +1018,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
       <section
         id="wagon-wheel"
         data-testid="wagon-wheel-card"
-        className="scroll-mt-20 rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-3"
+        className="scroll-mt-20 rounded-xl bg-grad-surface border border-sandstone p-4 sm:p-5 shadow-card space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
@@ -1058,7 +1058,7 @@ export const WagonWheel: React.FC<WagonWheelProps> = ({
               onClick={() => setIsOpen(true)}
               aria-label="Expand wagon wheel"
               title="Open full-screen stadium view"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-terracotta text-white hover:bg-burnt-orange text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-grad-terracotta bg-grad-terracotta-hover text-white text-xs font-bold shadow-sm transition-all"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Full Screen</span>

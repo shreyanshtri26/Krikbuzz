@@ -64,7 +64,7 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({
   };
 
   return (
-    <section id="predictions" className="scroll-mt-20 rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-4">
+    <section id="predictions" className="scroll-mt-20 rounded-xl bg-grad-surface border border-sandstone p-4 sm:p-5 shadow-card space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5 text-terracotta text-[11px] font-bold uppercase tracking-wider">

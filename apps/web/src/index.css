@@ -60,3 +60,52 @@ body {
   background-position: right center;
   background-repeat: no-repeat;
 }
+
+/* ===== Sunlit Parchment & Terracotta Gradient Utilities ===== */
+@layer utilities {
+  .bg-grad-navbar {
+    background-image: linear-gradient(180deg, rgba(247, 243, 235, 0.97) 0%, rgba(235, 227, 213, 0.95) 100%);
+  }
+
+  .bg-grad-ticker {
+    background-image: linear-gradient(90deg, #E7DEC9 0%, #EFE9DD 48%, #E7DEC9 100%);
+  }
+
+  .bg-grad-section-nav {
+    background-image: linear-gradient(180deg, rgba(247, 243, 235, 0.97) 0%, rgba(239, 233, 221, 0.94) 100%);
+  }
+
+  .bg-grad-surface {
+    background-image: linear-gradient(155deg, #F3EDE1 0%, #EBE3D5 58%, #E5DBC9 100%);
+  }
+
+  .bg-grad-card-header {
+    background-image: linear-gradient(90deg, #EFE9DD 0%, #EBE3D5 65%, #E6DCC9 100%);
+  }
+
+  .bg-grad-terracotta {
+    background-image: linear-gradient(135deg, #EA6B3C 0%, #E05A2B 52%, #C2481D 100%);
+  }
+
+  .bg-grad-terracotta-hover:hover {
+    background-image: linear-gradient(135deg, #E05A2B 0%, #C2481D 60%, #A93B15 100%);
+  }
+
+  .bg-grad-charcoal {
+    background-image: linear-gradient(135deg, #2D3136 0%, #1C1E21 100%);
+  }
+
+  .bg-grad-pitch {
+    background-image: linear-gradient(90deg, #2E6F40 0%, #3A8A50 100%);
+  }
+
+  .bg-grad-canvas {
+    background-image: radial-gradient(circle at 12% 0%, rgba(224, 90, 43, 0.055) 0%, transparent 42%),
+      radial-gradient(circle at 88% 12%, rgba(235, 227, 213, 0.65) 0%, transparent 48%),
+      linear-gradient(180deg, #F7F3EB 0%, #F3EDE1 55%, #F7F3EB 100%);
+  }
+
+  .bg-grad-footer {
+    background-image: linear-gradient(180deg, #EFE9DD 0%, #E5DBC9 100%);
+  }
+}

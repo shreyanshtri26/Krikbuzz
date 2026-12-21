@@ -9,8 +9,8 @@ interface LeaderboardProps {
 
 export const Leaderboard: React.FC<LeaderboardProps> = ({ entries, loading }) => {
   return (
-    <section id="leaderboard" className="scroll-mt-20 rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card">
-      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex items-center justify-between">
+    <section id="leaderboard" className="scroll-mt-20 rounded-xl bg-grad-surface border border-sandstone overflow-hidden shadow-card">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone bg-grad-card-header flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Trophy className="w-4 h-4 text-terracotta" />
           <h2 className="font-display text-base font-bold text-charcoal">Leaderboard</h2>

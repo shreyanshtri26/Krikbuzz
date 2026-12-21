@@ -100,7 +100,7 @@ export const AskMatch: React.FC<AskMatchProps> = ({
   return (
     <div
       id="ask-match"
-      className="scroll-mt-20 rounded-xl bg-sand border border-sandstone p-4 sm:p-5 shadow-card space-y-3.5 transition-shadow duration-300"
+      className="scroll-mt-20 rounded-xl bg-grad-surface border border-sandstone p-4 sm:p-5 shadow-card space-y-3.5 transition-shadow duration-300"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">

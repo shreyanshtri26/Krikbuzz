@@ -90,10 +90,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onFormatChange(fmt)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide transition-colors border focus:outline-none focus:ring-2 focus:ring-terracotta ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide transition-all border focus:outline-none focus:ring-2 focus:ring-terracotta ${
                       active
-                        ? 'bg-terracotta text-white border-terracotta'
-                        : 'bg-sand/90 text-charcoal border-sandstone hover:border-terracotta/60'
+                        ? 'bg-grad-terracotta text-white border-terracotta shadow-sm'
+                        : 'bg-grad-surface text-charcoal border-sandstone hover:border-terracotta/60'
                     }`}
                   >
                     {fmt}
@@ -107,7 +107,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <button
                 type="button"
                 onClick={onJumpToScorecard}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-terracotta hover:bg-burnt-orange text-white text-sm font-bold shadow-card transition-colors focus:outline-none focus:ring-2 focus:ring-burnt-orange focus:ring-offset-2 focus:ring-offset-parchment"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-grad-terracotta bg-grad-terracotta-hover text-white text-sm font-bold shadow-elevated transition-all focus:outline-none focus:ring-2 focus:ring-burnt-orange focus:ring-offset-2 focus:ring-offset-parchment"
               >
                 Full Scorecard
                 <ArrowDownRight className="w-4 h-4" />
@@ -115,7 +115,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <button
                 type="button"
                 onClick={onOpenAsk}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-sand hover:bg-sand-alt text-charcoal border border-sandstone text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-terracotta"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-grad-surface hover:border-terracotta/70 text-charcoal border border-sandstone text-sm font-semibold shadow-card transition-all focus:outline-none focus:ring-2 focus:ring-terracotta"
               >
                 <Sparkles className="w-4 h-4 text-terracotta" />
                 Ask the Match
@@ -127,7 +127,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="lg:col-span-5">
             {match && score ? (
               <div
-                className="relative z-10 rounded-2xl bg-sand border border-sandstone p-4 sm:p-6 shadow-elevated"
+                className="relative z-10 rounded-2xl bg-grad-surface border border-sandstone p-4 sm:p-6 shadow-elevated overflow-hidden"
                 aria-live="polite"
                 aria-atomic="true"
               >

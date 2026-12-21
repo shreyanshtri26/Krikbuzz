@@ -55,7 +55,7 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
     <section
       data-testid="broadcast-banner"
       aria-label="Live broadcast summary"
-      className="rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card"
+      className="rounded-xl bg-grad-surface border border-sandstone overflow-hidden shadow-card"
     >
       <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         {/* Column 1: Flag + Huge Score + CRR */}
@@ -180,7 +180,7 @@ export const BroadcastBanner: React.FC<BroadcastBannerProps> = ({
       {/* Bottom Innings Progress Bar */}
       <div className="h-1.5 w-full bg-sandstone/60 relative" aria-label={`Innings progress ${progressPct}%`}>
         <div
-          className="h-full bg-terracotta transition-all duration-300"
+          className="h-full bg-grad-terracotta transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
       </div>
