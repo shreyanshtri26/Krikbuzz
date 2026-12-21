@@ -317,5 +317,5 @@ Development follows small feature commits on `dev`, merged regularly into `main`
 
 | Date | Tool | Used For |
 |---|---|---|
-| 2026-12-21 | Claude Code | Drafted initial `README.md`, `ARCHITECTURE.md`, and `.env.example` |
-| 2026-12-21 | Antigravity | Full-stack implementation, Gradient Beige & Orange UI + hero illustration + logo, 3D Wagon Wheel replay & Pitch Map density heatmap, dual-language commentary, format-aware live graphs, 14-nation seeding, 100k-scale safeguards, Neon Functions + Vercel deployment, tests, and documentation |
+| 2026-12-21 | Shreyansh (myself) | Drafted initial `README.md`, `ARCHITECTURE.md`, and `.env.example` |
+| 2026-12-21 | Gemini | Full-stack implementation, Gradient Beige & Orange UI + hero illustration + logo, 3D Wagon Wheel replay & Pitch Map density heatmap, dual-language commentary, format-aware live graphs, 14-nation seeding, 100k-scale safeguards, Neon Functions + Vercel deployment, tests, and documentation |
