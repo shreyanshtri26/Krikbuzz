@@ -8,42 +8,88 @@ import { getBallsSince, formatBallWire, getMatchById, listMatches } from '../inf
 import { applyBall, initialScoreState, type ScoreSnapshot } from '../domain/scoreboard.js';
 import { overOf, ballInOverOf, type ExtraType } from '../domain/overs.js';
 
-const INNINGS_1_BATTERS = [
-  'R. Sharma',
-  'S. Gill',
-  'V. Kohli',
-  'S. Yadav',
-  'H. Pandya',
-  'R. Jadeja',
-  'K.L. Rahul',
-  'J. Bumrah',
-  'M. Siraj',
-  'K. Yadav',
-  'A. Singh',
-];
-const INNINGS_1_BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
-const INNINGS_2_BATTERS = [
-  'T. Head',
-  'D. Warner',
-  'M. Marsh',
-  'G. Maxwell',
-  'M. Stoinis',
-  'T. David',
-  'J. Inglis',
-  'P. Cummins',
-  'M. Starc',
-  'A. Zampa',
-  'J. Hazlewood',
-];
-const INNINGS_2_BOWLERS = ['J. Bumrah', 'M. Siraj', 'A. Singh', 'H. Pandya', 'K. Yadav'];
+interface MatchLineups {
+  teamA: string[];
+  teamB: string[];
+  teamABowlers: string[];
+  teamBBowlers: string[];
+  keeperA: string;
+  keeperB: string;
+}
+
+const DEFAULT_LINEUP: MatchLineups = {
+  teamA: ['R. Sharma', 'S. Gill', 'V. Kohli', 'S. Yadav', 'H. Pandya', 'R. Jadeja', 'K.L. Rahul', 'J. Bumrah', 'M. Siraj', 'K. Yadav', 'A. Singh'],
+  teamABowlers: ['J. Bumrah', 'M. Siraj', 'A. Singh', 'H. Pandya', 'K. Yadav'],
+  teamB: ['T. Head', 'D. Warner', 'M. Marsh', 'G. Maxwell', 'M. Stoinis', 'T. David', 'J. Inglis', 'P. Cummins', 'M. Starc', 'A. Zampa', 'J. Hazlewood'],
+  teamBBowlers: ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'],
+  keeperA: 'Rahul',
+  keeperB: 'Inglis',
+};
+
+const MATCH_LINEUPS: Record<string, MatchLineups> = {
+  demo: DEFAULT_LINEUP,
+  'wi-sl-t20': {
+    teamA: ['B. King', 'N. Pooran', 'S. Hope', 'R. Powell', 'S. Hetmyer', 'A. Russell', 'R. Chase', 'J. Holder', 'A. Joseph', 'G. Motie', 'O. McCoy'],
+    teamABowlers: ['A. Joseph', 'A. Russell', 'J. Holder', 'G. Motie', 'O. McCoy'],
+    teamB: ['P. Nissanka', 'K. Mendis', 'C. Asalanka', 'D. de Silva', 'D. Shanaka', 'W. Hasaranga', 'M. Theekshana', 'D. Chameera', 'M. Pathirana', 'B. Fernando', 'D. Wellalage'],
+    teamBBowlers: ['W. Hasaranga', 'M. Pathirana', 'M. Theekshana', 'D. Chameera', 'D. Shanaka'],
+    keeperA: 'Pooran',
+    keeperB: 'Mendis',
+  },
+  'nz-pak-test': {
+    teamA: ['T. Latham', 'D. Conway', 'K. Williamson', 'R. Ravindra', 'D. Mitchell', 'T. Blundell', 'G. Phillips', 'M. Santner', 'T. Southee', 'M. Henry', 'W. O\'Rourke'],
+    teamABowlers: ['T. Southee', 'M. Henry', 'W. O\'Rourke', 'M. Santner', 'G. Phillips'],
+    teamB: ['A. Shafique', 'S. Ayub', 'S. Masood', 'B. Azam', 'S. Shakeel', 'M. Rizwan', 'A. Salman', 'S. Afridi', 'N. Shah', 'N. Ali', 'S. Sajid'],
+    teamBBowlers: ['S. Afridi', 'N. Shah', 'A. Ali', 'N. Ali', 'S. Sajid'],
+    keeperA: 'Blundell',
+    keeperB: 'Rizwan',
+  },
+  'ind-eng-test': {
+    teamA: ['Y. Jaiswal', 'R. Sharma', 'S. Gill', 'V. Kohli', 'R. Pant', 'K.L. Rahul', 'R. Jadeja', 'R. Ashwin', 'J. Bumrah', 'M. Siraj', 'A. Deep'],
+    teamABowlers: ['J. Bumrah', 'M. Siraj', 'A. Deep', 'R. Ashwin', 'R. Jadeja'],
+    teamB: ['Z. Crawley', 'B. Duckett', 'O. Pope', 'J. Root', 'H. Brook', 'B. Stokes', 'J. Smith', 'C. Woakes', 'G. Atkinson', 'M. Wood', 'S. Bashir'],
+    teamBBowlers: ['M. Wood', 'C. Woakes', 'G. Atkinson', 'S. Bashir', 'B. Stokes'],
+    keeperA: 'Pant',
+    keeperB: 'Smith',
+  },
+  'eng-sa-odi': {
+    teamA: ['P. Salt', 'B. Duckett', 'J. Root', 'H. Brook', 'J. Buttler', 'L. Livingstone', 'W. Jacks', 'S. Curran', 'J. Archer', 'A. Rashid', 'M. Wood'],
+    teamABowlers: ['J. Archer', 'M. Wood', 'S. Curran', 'A. Rashid', 'L. Livingstone'],
+    teamB: ['Q. de Kock', 'T. Bavuma', 'R. van der Dussen', 'A. Markram', 'H. Klaasen', 'D. Miller', 'M. Jansen', 'K. Maharaj', 'K. Rabada', 'A. Nortje', 'L. Ngidi'],
+    teamBBowlers: ['K. Rabada', 'M. Jansen', 'A. Nortje', 'K. Maharaj', 'L. Ngidi'],
+    keeperA: 'Buttler',
+    keeperB: 'Klaasen',
+  },
+  'aus-ban-odi': {
+    teamA: ['T. Head', 'M. Marsh', 'S. Smith', 'M. Labuschagne', 'J. Inglis', 'G. Maxwell', 'M. Stoinis', 'P. Cummins', 'M. Starc', 'A. Zampa', 'J. Hazlewood'],
+    teamABowlers: ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'],
+    teamB: ['T. Hasan', 'L. Das', 'N. Shanto', 'T. Hridoy', 'M. Rahim', 'M. Riyad', 'M. Miraz', 'T. Ahmed', 'M. Rahman', 'S. Islam', 'T. Sakib'],
+    teamBBowlers: ['T. Ahmed', 'M. Rahman', 'M. Miraz', 'S. Islam', 'T. Sakib'],
+    keeperA: 'Inglis',
+    keeperB: 'Litton',
+  },
+  'pak-afg-odi': {
+    teamA: ['S. Ayub', 'F. Zaman', 'B. Azam', 'M. Rizwan', 'S. Shakeel', 'A. Salman', 'S. Khan', 'S. Afridi', 'N. Shah', 'H. Rauf', 'A. Ahmed'],
+    teamABowlers: ['S. Afridi', 'N. Shah', 'H. Rauf', 'S. Khan', 'A. Ahmed'],
+    teamB: ['R. Gurbaz', 'I. Zadran', 'R. Shah', 'H. Shahidi', 'A. Omarzai', 'M. Nabi', 'G. Naib', 'R. Khan', 'N. Ahmad', 'F. Farooqi', 'M. Ur Rahman'],
+    teamBBowlers: ['F. Farooqi', 'R. Khan', 'M. Nabi', 'N. Ahmad', 'A. Omarzai'],
+    keeperA: 'Rizwan',
+    keeperB: 'Gurbaz',
+  },
+};
+
+export function getLineupsForMatch(matchId: string): MatchLineups {
+  return MATCH_LINEUPS[matchId] ?? DEFAULT_LINEUP;
+}
+
 const SHOT_ZONES = ['cover', 'extra-cover', 'mid-off', 'mid-on', 'mid-wicket', 'long-on', 'long-off', 'deep-square', 'fine-leg', 'third-man', 'point'];
-const DISMISSALS = ['c Inglis b', 'b', 'lbw b', 'c Maxwell b', 'c Head b'];
 
 function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
 function generateDelivery(
+  matchId: string,
   score: ScoreSnapshot,
   innings: number,
   legalBallsBefore: number,
@@ -56,8 +102,11 @@ function generateDelivery(
   let isWicket = false;
   let dismissal: string | null = null;
 
-  const batters = innings === 2 ? INNINGS_2_BATTERS : INNINGS_1_BATTERS;
-  const bowlers = innings === 2 ? INNINGS_2_BOWLERS : INNINGS_1_BOWLERS;
+  const lineups = getLineupsForMatch(matchId);
+  const batters = innings === 2 ? lineups.teamB : lineups.teamA;
+  const bowlers = innings === 2 ? lineups.teamABowlers : lineups.teamBBowlers;
+  const fieldingKeeper = innings === 2 ? lineups.keeperA : lineups.keeperB;
+  const dismissals = [`c ${fieldingKeeper} b`, 'b', 'lbw b', 'c mid-off b', 'c deep square b'];
 
   // Select batting pair strictly from batters NOT yet dismissed in this innings
   const activeBatters = batters.filter((b) => !dismissedSet.has(b));
@@ -70,7 +119,7 @@ function generateDelivery(
 
   if (roll < 0.06 && activeBatters.length > 0) {
     isWicket = true;
-    dismissal = `${pickRandom(DISMISSALS)} ${bowler}`;
+    dismissal = `${pickRandom(dismissals)} ${bowler}`;
   } else if (roll < 0.11) {
     extraType = 'wd';
     extras = 1;
@@ -188,6 +237,7 @@ export async function simulateOneBallDetailed(matchId: string, minIntervalMs = 0
     const dismissedSet = new Set(dismissedRes.rows.map((r) => r.batter));
 
     const delivery = generateDelivery(
+      matchId,
       workingScore,
       innings,
       workingScore.legalBalls,
