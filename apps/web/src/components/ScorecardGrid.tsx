@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import type { BattingStat, BowlingStat, WicketEvent } from '../types';
 
 interface ScorecardGridProps {
@@ -16,6 +16,21 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
   loading,
   error,
 }) => {
+  const inningsList = [...new Set([...batting.map((b) => b.innings), ...bowling.map((b) => b.innings)])].sort(
+    (a, b) => a - b,
+  );
+  const latestInnings = inningsList.length > 0 ? inningsList[inningsList.length - 1] : 1;
+  const [selectedInnings, setSelectedInnings] = useState<number>(latestInnings);
+
+  useEffect(() => {
+    if (!inningsList.includes(selectedInnings)) {
+      setSelectedInnings(latestInnings);
+    }
+  }, [inningsList.join(','), latestInnings, selectedInnings]);
+
+  const filteredBatting = batting.filter((r) => r.innings === selectedInnings);
+  const filteredBowling = bowling.filter((r) => r.innings === selectedInnings);
+  const filteredWickets = wickets.filter((w) => w.innings === selectedInnings);
   if (loading && batting.length === 0) {
     return (
       <div className="rounded-xl bg-sand border border-sandstone p-6 shadow-card space-y-3 animate-pulse">
@@ -39,14 +54,36 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
     <section id="scorecard" className="space-y-5">
       {/* Batting Table */}
       <div className="rounded-xl bg-sand border border-sandstone overflow-hidden shadow-card">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex items-center justify-between">
-          <h2 className="font-display text-base font-bold text-charcoal">Batting Scorecard</h2>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-sandstone flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h2 className="font-display text-base font-bold text-charcoal">Batting Scorecard</h2>
+            {inningsList.length > 1 && (
+              <div className="inline-flex rounded-lg bg-parchment border border-sandstone p-0.5" role="tablist" aria-label="Select innings">
+                {inningsList.map((inn) => (
+                  <button
+                    key={inn}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedInnings === inn}
+                    onClick={() => setSelectedInnings(inn)}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                      selectedInnings === inn
+                        ? 'bg-terracotta text-white'
+                        : 'text-taupe hover:text-charcoal'
+                    }`}
+                  >
+                    Innings {inn}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-taupe">
             Milestones in Orange
           </span>
         </div>
 
-        {batting.length === 0 ? (
+        {filteredBatting.length === 0 ? (
           <div className="p-6 text-sm text-taupe bg-parchment">
             No deliveries bowled yet in this match.
           </div>
@@ -64,7 +101,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {batting.map((row, idx) => {
+                {filteredBatting.map((row, idx) => {
                   const isMilestone = row.runs >= 50;
                   const isCentury = row.runs >= 100;
                   return (
@@ -143,7 +180,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
           </span>
         </div>
 
-        {bowling.length === 0 ? (
+        {filteredBowling.length === 0 ? (
           <div className="p-6 text-sm text-taupe bg-parchment">
             Bowling figures will appear after the first ball.
           </div>
@@ -160,7 +197,7 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {bowling.map((row, idx) => (
+                {filteredBowling.map((row, idx) => (
                   <tr
                     key={`${row.innings}-${row.bowler}`}
                     className={`border-b border-sandstone/70 last:border-b-0 ${
@@ -193,13 +230,13 @@ export const ScorecardGrid: React.FC<ScorecardGridProps> = ({
       </div>
 
       {/* Fall of Wickets strip */}
-      {wickets.length > 0 && (
+      {filteredWickets.length > 0 && (
         <div className="rounded-xl bg-sand border border-sandstone p-4 shadow-card">
           <div className="text-[11px] font-bold uppercase tracking-wider text-taupe mb-2.5">
-            Fall of Wickets
+            Fall of Wickets · Innings {selectedInnings}
           </div>
           <div className="flex flex-wrap gap-2">
-            {wickets.map((w, i) => (
+            {filteredWickets.map((w, i) => (
               <span
                 key={w.seq}
                 className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-parchment border border-sandstone text-charcoal"

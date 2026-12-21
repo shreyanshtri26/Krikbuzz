@@ -8,7 +8,7 @@ import { getBallsSince, formatBallWire, getMatchById } from '../infra/repos/ball
 import { applyBall, initialScoreState, type ScoreSnapshot } from '../domain/scoreboard.js';
 import { overOf, ballInOverOf, type ExtraType } from '../domain/overs.js';
 
-const BATTERS = [
+const INNINGS_1_BATTERS = [
   'R. Sharma',
   'S. Gill',
   'V. Kohli',
@@ -21,7 +21,21 @@ const BATTERS = [
   'K. Yadav',
   'A. Singh',
 ];
-const BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
+const INNINGS_1_BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
+const INNINGS_2_BATTERS = [
+  'T. Head',
+  'D. Warner',
+  'M. Marsh',
+  'G. Maxwell',
+  'M. Stoinis',
+  'T. David',
+  'J. Inglis',
+  'P. Cummins',
+  'M. Starc',
+  'A. Zampa',
+  'J. Hazlewood',
+];
+const INNINGS_2_BOWLERS = ['J. Bumrah', 'M. Siraj', 'A. Singh', 'H. Pandya', 'K. Yadav'];
 const SHOT_ZONES = ['cover', 'extra-cover', 'mid-off', 'mid-on', 'mid-wicket', 'long-on', 'long-off', 'deep-square', 'fine-leg', 'third-man', 'point'];
 const DISMISSALS = ['c Inglis b', 'b', 'lbw b', 'c Maxwell b', 'c Head b'];
 
@@ -42,14 +56,17 @@ function generateDelivery(
   let isWicket = false;
   let dismissal: string | null = null;
 
+  const batters = innings === 2 ? INNINGS_2_BATTERS : INNINGS_1_BATTERS;
+  const bowlers = innings === 2 ? INNINGS_2_BOWLERS : INNINGS_1_BOWLERS;
+
   // Select batting pair strictly from batters NOT yet dismissed in this innings
-  const activeBatters = BATTERS.filter((b) => !dismissedSet.has(b));
+  const activeBatters = batters.filter((b) => !dismissedSet.has(b));
   const strikerPool = activeBatters.slice(0, 2);
   const batter =
     strikerPool.length > 0
       ? strikerPool[legalBallsBefore % strikerPool.length]
-      : BATTERS[BATTERS.length - 1];
-  const bowler = BOWLERS[Math.floor(legalBallsBefore / 6) % BOWLERS.length];
+      : batters[batters.length - 1];
+  const bowler = bowlers[Math.floor(legalBallsBefore / 6) % bowlers.length];
 
   if (roll < 0.06 && activeBatters.length > 0) {
     isWicket = true;

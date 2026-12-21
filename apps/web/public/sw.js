@@ -3,7 +3,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 
 const APP_CACHE = 'krikbuzz-shell-v1';
 const DATA_CACHE = 'krikbuzz-data-v1';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/images/hero-stadium.jpg'];
+const SHELL_ASSETS = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest', '/images/hero-stadium.jpg'];
 
 sw.addEventListener('install', (event) => {
   event.waitUntil(

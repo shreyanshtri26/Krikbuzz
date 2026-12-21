@@ -33,11 +33,11 @@ export const config = {
     | 'gemini'
     | 'openrouter'
     | 'bedrock',
-  llmModel: process.env.LLM_MODEL ?? 'llama-3.1-8b-instant',
+  llmModel: process.env.LLM_MODEL ?? 'openai/gpt-oss-20b',
   llmApiKey: (process.env.LLM_API_KEY ?? '').trim(),
   groqApiKey: (process.env.GROQ_API_KEY ?? '').trim(),
   geminiApiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
-  geminiModel: (process.env.GEMINI_MODEL ?? 'gemini-2.0-flash').trim(),
+  geminiModel: (process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest').trim(),
   llmTimeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 4000),
 
   vapidPublicKey: (process.env.VAPID_PUBLIC_KEY ?? '').trim(),
