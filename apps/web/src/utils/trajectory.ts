@@ -13,6 +13,24 @@ export interface BallTrajectoryInput {
   shotZone?: string | null;
 }
 
+export const RUN_TYPE_COLORS: Record<6 | 4 | 3 | 2 | 1, string> = {
+  6: '#B91C1C', // Deep Crimson — massive sixes clearing the rope
+  4: '#E05A2B', // Terracotta Boundary Orange — crisp fours to the cushion
+  3: '#D97706', // Golden Amber — deep outfield threes
+  2: '#0F766E', // Deep Teal — sharp twos past the ring
+  1: '#F7F3EB', // Sunlit Ivory — high-contrast singles over mowed green turf
+};
+
+export function colorForRunOutcome(runs: number, wicket = false): string {
+  if (wicket) return '#1C1E21';
+  if (runs >= 6) return RUN_TYPE_COLORS[6];
+  if (runs === 4) return RUN_TYPE_COLORS[4];
+  if (runs === 3) return RUN_TYPE_COLORS[3];
+  if (runs === 2) return RUN_TYPE_COLORS[2];
+  if (runs === 1) return RUN_TYPE_COLORS[1];
+  return '#6B635B';
+}
+
 export interface DeliveryTrajectory {
   /** Bowling delivery segment: release -> pitch bounce -> stumps/bat */
   release: Vec3;
@@ -24,8 +42,8 @@ export interface DeliveryTrajectory {
   shotEnd: Vec3;
   /** Angle in degrees around outfield (0 = straight down the ground toward bowler) */
   azimuthDeg: number;
-  /** Visual accent color matching the Krikbuzz Beige & Orange palette */
-  colorHex: '#E05A2B' | '#2E6F40' | '#6B635B';
+  /** Visual accent color uniquely distinguishing 6 / 4 / 3 / 2 / 1 / W */
+  colorHex: string;
   /** Human-readable outcome label for the broadcast chyron */
   outcomeLabel: string;
 }
@@ -115,8 +133,7 @@ export function buildDeliveryTrajectory(ball: BallTrajectoryInput): DeliveryTraj
   };
 
   const hasShot = !ball.wicket && ball.runs > 0 && ball.extraType !== 'wd';
-  const colorHex: DeliveryTrajectory['colorHex'] =
-    ball.wicket || ball.runs >= 4 ? '#E05A2B' : ball.runs > 0 ? '#2E6F40' : '#6B635B';
+  const colorHex = colorForRunOutcome(ball.runs, ball.wicket);
 
   const outcomeLabel = ball.wicket
     ? 'WICKET!'
